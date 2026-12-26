@@ -1,0 +1,36 @@
+name: Recover website and portal source archives
+on:
+  push:
+    paths:
+      - "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz"
+      - "Serviceapp+Nowoczesna+Strona+Www.tar.gz"
+      - ".github/workflows/recover-source.yml"
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List archive contents safely
+        run: |
+          mkdir -p recovered/portal recovered/website
+          tar -tzf "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz" > portal-archive-files.txt
+          tar -tzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" > website-archive-files.txt
+          tar -xzf "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz" -C recovered/portal
+          tar -xzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" -C recovered/website
+          echo "Portal archive entries: $(wc -l < portal-archive-files.txt)"
+          echo "Website archive entries: $(wc -l < website-archive-files.txt)"
+          du -sh recovered/portal recovered/website
+      - name: Upload recovered source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: serviceapp-website-portal-source
+          path: |
+            recovered/
+            portal-archive-files.txt
+            website-archive-files.txt
+          if-no-files-found: error
+          retention-days: 7
