@@ -192,6 +192,13 @@ export class PortalApiClient {
     return this.request("/api/v1/bookings");
   }
 
+  updateBookingStatus(bookingId: string, status: "approved" | "rejected" | "cancelled"): Promise<unknown> {
+    return this.request(`/api/v1/bookings/${encodeURIComponent(bookingId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+  }
+
   createBooking(input: CreateBooking): Promise<unknown> {
     return this.request("/api/v1/bookings", {
       method: "POST",
