@@ -4,7 +4,7 @@
 
 Dynamics 365 / Dataverse is the authoritative system for all business entities and processes already managed there. The Portal is a frontend and workflow channel over Dynamics, not a second CRM. SharePoint remains the document repository linked to CRM records.
 
-PostgreSQL is optional and limited to Portal-native transactional data that has no existing Dynamics process (for example, ballots or facility reservations only after confirming CRM does not already own them), plus minimal integration checkpoints and technical audit. It must not duplicate CRM contacts, communities, properties, units, memberships, cases, statuses, assignments or history.
+PostgreSQL is limited to common-area management and reservation operations: calendars, availability, booking rules, closures, conflict prevention and reservation history, plus minimal technical integration checkpoints/audit. It must not duplicate any CRM-managed community, building, apartment, owner, resident, resident-document, membership, case, status, assignment or history data.
 
 The existing implementation in this branch still contains a standalone Cognito/PostgreSQL tenant and case model. It is prototype code, not the target architecture and must not be deployed or onboarded to customers until refactored against verified CRM metadata.
 
@@ -39,7 +39,7 @@ Portal API on dedicated ECS Fargate service
 | Cases, categories, priorities, assignments, statuses and history | Dynamics 365 | Invoke only verified existing CRM operations |
 | Business rules, queues, SLAs, approvals and automation | Dynamics 365 | Reuse; do not reproduce in Portal |
 | Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM | Access only through an authorized CRM relationship |
-| Ballots / facility bookings | To be verified | PostgreSQL only if no existing CRM process owns them |
+| Common-area management and reservations | Portal-native scope outside CRM | PostgreSQL operational records for calendars, availability, closures, conflicts and reservation history |
 | Integration checkpoints / technical audit | Portal operational store | Store minimal technical state |
 
 ## Authentication and authorization
@@ -69,7 +69,7 @@ Portal API on dedicated ECS Fargate service
 
 ## Portal operational data
 
-Before adding a PostgreSQL table, document why the data is Portal-native and confirm that Dynamics does not already own the entity or workflow. Use PostgreSQL only for narrowly scoped transactions such as a ballot or facility reservation if confirmed absent from CRM, and minimal technical integration state. Avoid copying CRM master data. Any projection/cache must be rebuildable, source-stamped and governed by a refresh/invalidation policy.
+The sole Portal-native business domain is common-area management and reservations. PostgreSQL may store the operational data needed for calendars, availability, booking rules, closures/blocks, conflict prevention and reservation history. Do not use it for any community, building, apartment, resident, owner, resident-document or other community-management process already handled in Dynamics. Keep physical files in the existing SharePoint repository and use CRM document relationships. Minimal technical integration state/audit is also allowed. Any cache/projection of CRM data must be rebuildable, source-stamped and governed by a refresh/invalidation policy.
 
 ## Infrastructure boundaries
 
