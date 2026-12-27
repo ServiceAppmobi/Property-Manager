@@ -15,6 +15,8 @@ Run these tests against an isolated test stack and synthetic tenants A/B. Do not
 | Tenant boundary | Tenant A updates/deletes tenant B record | Reject; tenant B unchanged |
 | Tenant boundary | Request includes forged X-Tenant-ID/query tenantId | Ignore/reject; validated membership controls scope |
 | Database RLS | Missing tenant context | Zero rows and rejected writes |
+| Database RLS | CI PostgreSQL synthetic tenant A/B test | Tenant A cannot read tenant B; missing context returns zero rows; forged cross-tenant insert is rejected |
+| Database RLS | Transaction-local context after commit | No tenant context remains for the next pooled-connection request |
 | Database RLS | Query tenant B rows under tenant A context | Zero rows |
 | Database RLS | Reused pooled connection after tenant A request | Tenant context cleared; no A context leaks to next request |
 | Database RLS | Runtime DB role attempts to disable/bypass RLS | Permission denied |
