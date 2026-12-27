@@ -41,7 +41,7 @@ The API client is in `src/api/portalApi.ts`. It sends the access token and selec
 
 Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. The Portal may display authorized CRM-owned information in a future phase, but it does not manage those records.
 
-Dataverse/API integration is deferred. The current Portal does not show live CRM data. Resident files continue to be managed in Dynamics CRM using its existing document handling; there is no separate Portal document manager or direct SharePoint integration.
+Dataverse/API integration is deferred. The current Portal does not yet show live CRM data. Resident files continue to be managed in Dynamics CRM using its existing document handling; there is no separate Portal document manager or direct SharePoint integration.
 
 ## Legacy prototype and production gate
 
