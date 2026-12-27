@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type BookingItem, type FacilityBlockItem } from "../api/portalApi";
+import { PortalApiClient, type BookingItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -16,6 +16,7 @@ export default function PortalGate() {
   const [error,setError]=useState<string|null>(null);
   const [moduleError,setModuleError]=useState<string|null>(null);
   const [loadingData,setLoadingData]=useState(false);
+  const [commonAreas,setCommonAreas]=useState<CommonAreaItem[]>([]);
   const [bookings,setBookings]=useState<BookingItem[]>([]);
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
   const [bookingFacility,setBookingFacility]=useState("");
@@ -26,6 +27,10 @@ export default function PortalGate() {
   const [blockStarts,setBlockStarts]=useState("");
   const [blockEnds,setBlockEnds]=useState("");
   const [blockReason,setBlockReason]=useState("");
+  const [commonAreaId,setCommonAreaId]=useState<string|null>(null);
+  const [commonAreaName,setCommonAreaName]=useState("");
+  const [commonAreaDescription,setCommonAreaDescription]=useState("");
+  const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
   const configError=cognitoConfigurationError();
 
   async function refreshMemberships(){
@@ -67,16 +72,50 @@ export default function PortalGate() {
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
     setLoadingData(true); setModuleError(null);
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    const results=await Promise.allSettled([client.listBookings(),client.listFacilityBlocks()]);
-    if(results[0].status==="fulfilled") setBookings(results[0].value);
+    const results=await Promise.allSettled([client.listCommonAreas(),client.listBookings(),client.listFacilityBlocks()]);
+    if(results[0].status==="fulfilled") setCommonAreas(results[0].value);
+    else setCommonAreas([]);
+    if(results[1].status==="fulfilled") setBookings(results[1].value);
     else setBookings([]);
-    if(results[1].status==="fulfilled") setBlocks(results[1].value);
+    if(results[2].status==="fulfilled") setBlocks(results[2].value);
     else setBlocks([]);
     const failures:string[]=[];
-    if(results[0].status==="rejected") failures.push("rezerwacji");
-    if(results[1].status==="rejected") failures.push("blokad obiektów");
+    if(results[0].status==="rejected") failures.push("części wspólnych");
+    if(results[1].status==="rejected") failures.push("rezerwacji");
+    if(results[2].status==="rejected") failures.push("blokad obiektów");
     if(failures.length) setModuleError("Nie udało się pobrać danych Portalu: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
     setLoadingData(false);
+  }
+  async function saveCommonArea(){
+    if(!selected||!identity||!commonAreaName.trim()) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    const capacity=commonAreaCapacity.trim()?Number(commonAreaCapacity):null;
+    if(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>10000)){
+      setModuleError("Pojemność musi być liczbą całkowitą od 1 do 10 000.");return;
+    }
+    try{
+      const payload={name:commonAreaName.trim(),description:commonAreaDescription.trim(),capacity};
+      if(commonAreaId){
+        const current=commonAreas.find(x=>x.id===commonAreaId);
+        await client.updateCommonArea(commonAreaId,{...payload,isActive:current?.isActive??true});
+      }else await client.createCommonArea(payload);
+      setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");
+      await loadModules(selected,identity);
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zapisać części wspólnej.");}
+  }
+  async function deactivateCommonArea(id:string){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.deactivateCommonArea(id);await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zarchiwizować części wspólnej.");}
+  }
+  async function toggleCommonArea(area:CommonAreaItem){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{
+      await client.updateCommonArea(area.id,{name:area.name,description:area.description,capacity:area.capacity,isActive:!area.isActive});
+      await loadModules(selected,identity);
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu części wspólnej.");}
   }
   async function createBooking(){
     if(!selected||!identity||!bookingFacility.trim()||!bookingStarts||!bookingEnds) return;
@@ -96,7 +135,7 @@ export default function PortalGate() {
     try{await client.updateBookingStatus(bookingId,status);await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu rezerwacji.");}
   }
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setBookings([]);setBlocks([]);}
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
     <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
@@ -119,6 +158,32 @@ export default function PortalGate() {
             <b className="text-sm text-blue-900">Dane zarządzane w Dynamics CRM</b>
             <p className="text-xs text-blue-800 mt-1">Zgłoszenia, ogłoszenia, propozycje, głosowania, mieszkańcy i dokumenty pozostają zarządzane w CRM. Integracja odczytowa CRM nie jest jeszcze podłączona w tej wersji Portalu.</p>
           </div>
+          <section className="mt-4 rounded-xl border p-3">
+            <div className="flex items-center justify-between gap-2"><b className="text-sm">Części wspólne i obiekty ({commonAreas.length})</b><span className="text-xs text-slate-500">Zarządzanie w Portalu</span></div>
+            <div className="mt-2 grid sm:grid-cols-2 gap-2">
+              {commonAreas.map(area=><article key={area.id} className="rounded-lg border p-2 text-xs">
+                <div className="flex items-start justify-between gap-2"><b>{area.name}</b><span className={area.isActive?"text-blue-700":"text-slate-500"}>{area.isActive?"Aktywna":"Nieaktywna"}</span></div>
+                {area.description&&<p className="mt-1 text-slate-600">{area.description}</p>}
+                {area.capacity!==null&&<p className="mt-1 text-slate-500">Pojemność: {area.capacity} osób</p>}
+                {(selected.role==="manager"||selected.role==="board")&&<div className="mt-2 flex flex-wrap gap-3">
+                  <button type="button" onClick={()=>{setCommonAreaId(area.id);setCommonAreaName(area.name);setCommonAreaDescription(area.description);setCommonAreaCapacity(area.capacity===null?"":String(area.capacity));}} className="text-blue-700 underline">Edytuj</button>
+                  <button type="button" onClick={()=>toggleCommonArea(area)} className="text-blue-700 underline">{area.isActive?"Dezaktywuj":"Aktywuj"}</button>
+                  {area.isActive&&<button type="button" onClick={()=>deactivateCommonArea(area.id)} className="text-red-700 underline">Archiwizuj</button>}
+                </div>}
+              </article>)}
+              {!commonAreas.length&&<p className="text-xs text-slate-400">Nie dodano jeszcze części wspólnych.</p>}
+            </div>
+            {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();saveCommonArea();}} className="mt-3 border-t pt-3 grid sm:grid-cols-2 gap-2">
+              <b className="text-sm sm:col-span-2">{commonAreaId?"Edytuj część wspólną":"Dodaj część wspólną"}</b>
+              <input value={commonAreaName} onChange={e=>setCommonAreaName(e.target.value)} maxLength={120} required className="input" placeholder="Nazwa, np. basen, siłownia, sala"/>
+              <input value={commonAreaCapacity} onChange={e=>setCommonAreaCapacity(e.target.value)} type="number" min="1" max="10000" className="input" placeholder="Pojemność (opcjonalnie)"/>
+              <textarea value={commonAreaDescription} onChange={e=>setCommonAreaDescription(e.target.value)} maxLength={2000} className="input min-h-16 sm:col-span-2" placeholder="Opis i zasady korzystania"/>
+              <div className="flex gap-2 sm:col-span-2">
+                <button disabled={!commonAreaName.trim()||loadingData} className="rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">{commonAreaId?"Zapisz zmiany":"Dodaj obiekt"}</button>
+                {commonAreaId&&<button type="button" onClick={()=>{setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");}} className="rounded-lg border text-sm px-3 py-2">Anuluj</button>}
+              </div>
+            </form>}
+          </section>
           <div className="grid sm:grid-cols-2 gap-3 mt-4">
             <div className="rounded-xl border p-3">
               <b className="text-sm">Rezerwacje ({bookings.length})</b>
