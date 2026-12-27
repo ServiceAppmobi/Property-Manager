@@ -1,60 +1,71 @@
-# Portal Zarządcy — read-only presentation architecture
+# Portal Zarządcy — split ownership architecture
 
 ## Governing decision
 
-Dynamics 365 CRM is the sole system of record and management interface for every property-management process: communities, buildings, apartments, owners, residents, documents, common areas, facilities, reservations, availability, approvals, statuses and history.
+The Portal and Dynamics CRM have separate, explicit ownership boundaries:
 
-The Portal is a read-only presentation channel. It displays authorized CRM information and current statuses. It does not create, edit, delete, approve, reject, cancel, publish, vote or otherwise manage business records. Common-area management and reservations are not exceptions; their complete management remains in CRM.
+- **Portal-owned:** common areas and the complete reservation/calendar domain. The Portal provides full operational management because these functions are not available in CRM.
+- **CRM-owned:** communities, buildings, properties, units, residents, owners, contacts, resident documents and all other property-management processes not explicitly assigned to the Portal below.
+- **Presentation:** the Portal may display CRM-owned information where authorized. It must not take over CRM-owned management workflows.
 
-Resident documents and files continue to be managed inside Dynamics CRM through the existing CRM document handling. No Portal document module or direct SharePoint integration is in scope. Dataverse/API integration is deferred.
+The Portal is not globally read-only. Its common-area and reservation modules are operational modules.
+
+## Functional ownership
+
+| Domain / operation | System of record and management owner | Portal responsibility |
+|---|---|---|
+| Communities / management organizations | Dynamics CRM | Display authorized data |
+| Buildings, properties, units, addresses | Dynamics CRM | Display authorized data |
+| Owners, residents, tenants, managers, contacts | Dynamics CRM | Display authorized data |
+| Contact details and communication history | Dynamics CRM | Display authorized data |
+| Cases, categories, priorities, assignments, statuses and history | Dynamics CRM | Display authorized data; no management actions |
+| Announcements, proposals, voting and approvals | Dynamics CRM | Display authorized data; no management actions |
+| Resident document records and physical files | Dynamics CRM and its existing document handling | Display authorized information only; no separate document workflow |
+| Common areas and facilities (inventory, descriptions, configuration and management) | Portal | Full management |
+| Facility availability, schedules and time blocks | Portal | Full management |
+| Reservations / bookings and their lifecycle | Portal | Full management |
+| Reservation calendars and availability views | Portal | Full management |
+| Reservation approval and cancellation | Portal | Full management |
+| Reservation history and operational status | Portal | Full management and display |
+| CRM-owned business writes | Dynamics CRM | No Portal write commands |
+| Portal-owned common-area/reservation writes | Portal | Authorized Portal operations |
 
 ## Target request flow
 
 ```text
 Browser / Portal UI
-  | user authentication (if/when enabled)
+  | authentication and Portal authorization
   v
-Portal presentation layer
-  | read-only display contract
-  | no business write commands
+Portal application and API
+  | Portal-owned domain: common areas, facilities, calendars, reservations
+  | CRM-owned domains: display only; CRM integration is a future phase
   v
-Approved CRM presentation/read integration (future phase)
-  | Dynamics CRM authoritative records and permissions
-  v
-Read-only Portal screens
+Portal-owned persistence for common-area/reservation operations
 
-All create/update/delete/approve/reject/cancel operations:
-  User / authorized staff -> Dynamics CRM only
+Future, separately approved CRM presentation/read integration
+  | read-only display of CRM-owned information
+  v
+Dynamics CRM (authoritative for CRM-owned domains)
 ```
 
-No live CRM integration is assumed to exist in the current prototype. Until an approved read-only integration is implemented, any local sample data must be clearly labelled as demo data.
+No live CRM integration is assumed to exist in the current prototype. Dataverse/API integration is deferred. Until a separately approved read-only CRM presentation path exists, CRM-owned data must not be represented as live; demo data must be clearly labelled.
 
-## System ownership
+## Data and security boundaries
 
-| Domain | Owner | Portal responsibility |
-|---|---|---|
-| Communities / management organizations | Dynamics CRM | Read-only display |
-| Buildings, properties, units, addresses | Dynamics CRM | Read-only display |
-| Owners, residents, tenants, managers, contacts | Dynamics CRM | Read-only display |
-| Contact details and communication history | Dynamics CRM | Read-only display where authorized |
-| Cases, categories, priorities, assignments, statuses and history | Dynamics CRM | Read-only display |
-| Announcements, proposals, voting and approvals | Dynamics CRM | Read-only display |
-| Resident document records and physical files | Dynamics CRM and its existing document handling | No separate Portal document workflow |
-| Common areas, facilities and reservations | Dynamics CRM | Read-only display |
-| Availability, time blocks, reservation decisions and history | Dynamics CRM | Read-only display |
-| Portal business writes | Dynamics CRM only | No write operations from Portal |
+- Portal-owned common-area and reservation records must have a single authoritative Portal data store; do not duplicate them in CRM.
+- PostgreSQL may persist only Portal-owned operational data for common areas, facilities, calendars, reservations, availability, approvals, cancellations and audit history. It must not become a shadow CRM for CRM-owned domains.
+- CRM-owned records, resident documents, CRM roles and CRM workflows must not be recreated as Portal business records.
+- Authentication alone does not grant access. Enforce tenant/community membership and role authorization server-side for Portal-owned operations; never trust browser role selectors or caller-supplied tenant IDs as proof of access.
+- Keep an audit trail for reservation creation, approval, cancellation and common-area configuration changes.
+- Resident files remain managed inside CRM through its existing document handling. No separate Portal document module or direct SharePoint integration is in scope.
 
-## Presentation and access
+## Prototype correction
 
-- Authentication does not itself grant business access.
-- Display only information the user is authorized to see under the existing CRM security model.
-- Do not use browser role selectors, local memberships or hardcoded tenant data as production authorization.
-- Do not make local copies of CRM business records authoritative.
-- Until a supported CRM read path is approved, keep the UI in clearly identified demo/read-only mode.
-
-## Prototype retirement
-
-The existing branch contains local PostgreSQL tenant/membership, case, announcement, proposal, voting, booking and facility-block structures and API writes. These are prototype scaffolding and conflict with the target read-only model. Isolate or remove their runtime exposure through reviewed code changes. Do not blindly delete persisted data or deploy the current write-capable API.
+The existing branch contains local PostgreSQL tenant/membership, case, announcement, proposal, voting, booking and facility-block structures and API writes. Some of these are incorrectly scoped:
+- Local bookings and facility blocks are Portal-owned concepts and may be retained/refined as Portal domain data.
+- Common-area inventory/configuration and complete calendar/reservation workflows must be represented as Portal-owned domain capabilities.
+- Local memberships, cases, announcements, proposals and voting must not be treated as replacements for CRM-owned records.
+- Audit and refactor the current API/UI before production; do not blindly delete persisted data or migrations.
 
 ## Infrastructure boundaries
 
@@ -66,11 +77,11 @@ The existing branch contains local PostgreSQL tenant/membership, case, announcem
 
 ## Release gates
 
-1. Audit every Portal screen, action, API route and database write.
-2. Remove/disable all business write actions from the Portal.
-3. Agree and implement a read-only CRM presentation path in a later phase.
-4. Verify displayed data is filtered by CRM permissions.
-5. Verify Portal cannot mutate business data.
+1. Audit every Portal screen, action, API route and database write against the split ownership table above.
+2. Keep full common-area and reservation/calendar management in the Portal.
+3. Ensure CRM-owned modules are presentation-only in the Portal.
+4. Verify tenant isolation, role authorization and audit history for Portal-owned operations.
+5. Defer Dataverse/API and direct SharePoint integration until separately approved.
 6. Complete security review and rollback plan.
 7. Obtain explicit approval before provisioning resources or changing production traffic.
 
