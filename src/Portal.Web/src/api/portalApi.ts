@@ -30,6 +30,13 @@ export interface CreateBooking {
   partySize: number;
 }
 
+export interface CreateFacilityBlock {
+  facilityKey: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+}
+
 export class PortalApiError extends Error {
   constructor(
     public readonly status: number,
