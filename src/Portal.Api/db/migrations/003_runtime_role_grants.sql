@@ -1,0 +1,29 @@
+-- Run after creating the login/credential for the Portal runtime identity.
+-- The role must be a non-owner, non-superuser role without BYPASSRLS.
+-- Keep the credential in AWS Secrets Manager; never commit it here.
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_app') THEN
+    RAISE EXCEPTION 'Create the portal_app runtime role using the approved credential/IAM procedure before applying grants.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'portal_app' AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb)
+  ) THEN
+    RAISE EXCEPTION 'portal_app must not be superuser, BYPASSRLS, CREATEROLE, or CREATEDB.';
+  END IF;
+END $$;
+
+GRANT CONNECT ON DATABASE CURRENT_DATABASE() TO portal_app;
+GRANT USAGE ON SCHEMA public TO portal_app;
+
+-- First implemented API slice only.
+GRANT SELECT ON portal_user_tenant_memberships TO portal_app;
+GRANT SELECT, INSERT ON portal_cases TO portal_app;
+GRANT SELECT ON portal_announcements TO portal_app;
+GRANT SELECT, INSERT ON portal_proposals TO portal_app;
+
+-- No privileges on votes, ballots, bookings, settings, facility blocks,
+-- messages, videoconferences, tenant administration, or schema objects until
+-- their typed endpoints and authorization tests have been implemented.
