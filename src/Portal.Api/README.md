@@ -5,7 +5,6 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 ## Current API surface
 
 - `GET /api/v1/memberships` — list only the authenticated user's active tenant memberships and server-assigned roles; no tenant header is accepted on this discovery route.
-
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — database connectivity readiness.
 - `GET /api/v1/cases` — list the caller's own cases; manager and board roles can view all cases in the active tenant. Security and accountant roles do not receive other residents' case details.
@@ -69,6 +68,9 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 4. `db/migrations/003_runtime_role_grants.sql`
 5. `db/migrations/004_case_visibility_index.sql`
 6. `db/migrations/005_nullable_announcement_publication.sql`
+7. `db/migrations/006_announcement_publication_consistency.sql`
+
+Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. The API's read query also excludes any invalid/null publication timestamp defensively.
 
 The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
