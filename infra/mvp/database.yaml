@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Portal MVP PostgreSQL database — separate encrypted RDS instance in Portal
+  private subnets, with no public endpoint and task-security-group-only access.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: Dedicated RDS PostgreSQL for Portal only; separate from mobile SQL Server and all mobile application data.
+    must:
+      - PubliclyAccessible must remain false.
+      - Storage encryption and automated backups must remain enabled.
+      - Inbound PostgreSQL access must be limited to the Portal task security group.
+      - Portal application runtime must not use the master database account.
+      - Retain a final snapshot when the database stack is deleted or replaced.
+    ref:
+      - at: infra/mvp/architecture.md
+        has: Database security boundary and tenant RLS design
+        scope: shared
+      - at: infra/mvp/tenant-data-model.md
+        has: Tenant-scoped PostgreSQL and RLS requirements
+        scope: shared
+      - at: infra/mvp/discovery.md
+        has: Existing mobile SQL Server is out of scope
+        scope: shared
+
+Parameters:
+  DBSubnetGroupName:
+    Type: String
+    Description: PortalDatabaseSubnetGroupName output from the Portal networking stack.
+  DatabaseSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: PortalDatabaseSecurityGroupId output from the Portal networking stack.
+  DBInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+    AllowedValues:
+      - db.t4g.micro
+      - db.t4g.small
+      - db.t4g.medium
+    Description: MVP starting size; review measured load before first-customer production release.
+  EngineVersion:
+    Type: String
+    Default: '18.3'
+    Description: Current eu-west-2 default PostgreSQL engine version verified during read-only discovery.
+  AllocatedStorage:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 1000
+  DBName:
+    Type: String
+    Default: portaldb
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,62}$'
+  MasterUsername:
+    Type: String
+    Default: portaldbadmin
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]{0,62}$'
+  MultiAZ:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Keep false for isolated MVP validation; review HA and RTO/RPO before first-customer production.
+
+Resources:
+  PortalPostgres:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Separate PostgreSQL persistence for Portal; not shared with mobile SQL Server. Managed master password avoids plaintext credentials in templates.
+        must:
+          - PubliclyAccessible=false; DB subnets are private.
+          - StorageEncrypted=true and BackupRetentionPeriod >= 7.
+          - VPC ingress is limited to the Portal database security group.
+          - Runtime API must use a separate least-privilege DB role, never the master user.
+          - RLS must be enabled and forced on tenant-owned tables before tenant data is loaded.
+        mutable: change-with-constraints
+        mutability:
+          DBInstanceIdentifier: must-never-change
+          DBSubnetGroupName: review-required
+          VPCSecurityGroups: review-required
+          StorageEncrypted: must-never-change
+          PubliclyAccessible: must-never-change
+    Properties:
+      DBInstanceIdentifier: !Sub '${AWS::StackName}-postgres'
+      Engine: postgres
+      EngineVersion: !Ref EngineVersion
+      DBInstanceClass: !Ref DBInstanceClass
+      DBName: !Ref DBName
+      MasterUsername: !Ref MasterUsername
+      ManageMasterUserPassword: true
+      AllocatedStorage: !Ref AllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DBSubnetGroupName
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroupId
+      Port: 5432
+      BackupRetentionPeriod: 7
+      CopyTagsToSnapshot: true
+      AutoMinorVersionUpgrade: true
+      MultiAZ: !Ref MultiAZ
+      DeletionProtection: true
+      EnableCloudwatchLogsExports:
+        - postgresql
+        - upgrade
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+        - Key: DataClassification
+          Value: TenantData
+
+Outputs:
+  PortalDatabaseEndpoint:
+    Description: Private DNS endpoint for the Portal PostgreSQL database.
+    Value: !GetAtt PortalPostgres.Endpoint.Address
+  PortalDatabasePort:
+    Description: PostgreSQL port.
+    Value: !GetAtt PortalPostgres.Endpoint.Port
+  PortalDatabaseName:
+    Description: Portal database name.
+    Value: !Ref DBName
+  PortalDatabaseResourceId:
+    Description: RDS resource identifier.
+    Value: !GetAtt PortalPostgres.DbiResourceId
