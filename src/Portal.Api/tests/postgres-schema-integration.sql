@@ -24,7 +24,7 @@ INSERT INTO portal_tenants (id, name, country_code) VALUES
  ('20000000-0000-0000-0000-000000000002', 'Synthetic tenant B', 'MX');
 
 INSERT INTO portal_user_tenant_memberships (tenant_id, cognito_sub, role) VALUES
- ('10000000-0000-0000-0000-000000000001', 'integration-user-a', 'resident'),
+ ('10000000-0000-0000-0000-000000000001', 'integration-user-a', 'manager'),
  ('20000000-0000-0000-0000-000000000002', 'integration-user-b', 'resident');
 
 INSERT INTO portal_cases (id, tenant_id, reference, title, created_by_sub) VALUES
@@ -37,6 +37,12 @@ VALUES
  ('10000000-0000-0000-0000-000000000033',
   '10000000-0000-0000-0000-000000000001', 'pool', 'integration-user-a',
   now() + interval '2 days', now() + interval '2 days 1 hour', 2);
+
+INSERT INTO portal_common_areas
+ (id, tenant_id, name, description, capacity, created_by_sub)
+VALUES
+ ('10000000-0000-0000-0000-000000000044',
+  '10000000-0000-0000-0000-000000000001', 'pool', 'Community pool', 20, 'integration-user-a');
 
 -- Validate publication-state constraints for drafts and published announcements.
 INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
@@ -83,6 +89,26 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
     RAISE EXCEPTION 'Actual schema membership self-read policy failed';
+  END IF;
+  IF (SELECT count(*) FROM portal_common_areas) <> 1 OR
+     (SELECT count(*) FROM portal_common_areas WHERE tenant_id = '20000000-0000-0000-0000-000000000002') <> 0 THEN
+    RAISE EXCEPTION 'Common-area RLS tenant isolation failed';
+  END IF;
+  INSERT INTO portal_common_areas (tenant_id, name, description, capacity, created_by_sub)
+  VALUES ('10000000-0000-0000-0000-000000000001', 'Gym', 'Fitness room', 12, 'integration-user-a');
+  UPDATE portal_common_areas SET capacity = 15
+  WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND name = 'Gym';
+  UPDATE portal_common_areas SET is_active = FALSE
+  WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND name = 'Gym';
+  IF (SELECT capacity FROM portal_common_areas WHERE name = 'Gym') <> 15 OR
+     (SELECT is_active FROM portal_common_areas WHERE name = 'Gym') <> FALSE THEN
+    RAISE EXCEPTION 'Portal common-area create/update/deactivate permissions failed';
+  END IF;
+  UPDATE portal_bookings SET status = 'approved'
+  WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+    AND facility_key = 'pool' AND status = 'pending';
+  IF (SELECT status FROM portal_bookings WHERE facility_key = 'pool') <> 'approved' THEN
+    RAISE EXCEPTION 'Portal booking lifecycle update grant failed';
   END IF;
   UPDATE portal_cases SET status = 'in_progress' WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND reference = 'CASE-A';
   INSERT INTO portal_case_status_history (tenant_id, case_id, previous_status, new_status, changed_by_sub)
