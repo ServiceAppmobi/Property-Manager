@@ -2,7 +2,7 @@
 
 ## Governing decision
 
-Dynamics 365 / Dataverse is the authoritative system for all business entities and processes already managed there. The Portal is a frontend and workflow channel over Dynamics, not a second CRM. SharePoint remains the document repository linked to CRM records.
+Dynamics 365 / Dataverse manages all community, building, apartment, owner, resident and resident-document processes. The Portal is a frontend and workflow channel over CRM, not a second CRM. Dynamics owns document records, relationships and workflows; physical files remain in the existing SharePoint repository integrated with CRM.
 
 PostgreSQL is limited to common-area management and reservation operations: calendars, availability, booking rules, closures, conflict prevention and reservation history, plus minimal technical integration checkpoints/audit. It must not duplicate any CRM-managed community, building, apartment, owner, resident, resident-document, membership, case, status, assignment or history data.
 
@@ -38,7 +38,7 @@ Portal API on dedicated ECS Fargate service
 | Contact details and communication history | Dynamics 365 | Use existing CRM records/processes |
 | Cases, categories, priorities, assignments, statuses and history | Dynamics 365 | Invoke only verified existing CRM operations |
 | Business rules, queues, SLAs, approvals and automation | Dynamics 365 | Reuse; do not reproduce in Portal |
-| Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM | Access only through an authorized CRM relationship |
+| Resident document records, metadata, relationships and processes | Dynamics 365; physical files in integrated SharePoint | Access only through an authorized CRM relationship |
 | Common-area management and reservations | Portal-native scope outside CRM | PostgreSQL operational records for calendars, availability, booking rules, closures, conflicts and reservation history |
 | Integration checkpoints / technical audit | Portal operational store | Store minimal technical state |
 
