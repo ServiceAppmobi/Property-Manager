@@ -1,0 +1,90 @@
+\set ON_ERROR_STOP on
+
+-- Run only against the disposable PostgreSQL database created by CI.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_app') THEN
+    CREATE ROLE portal_app NOLOGIN;
+  END IF;
+END $$;
+
+\ir ../db/migrations/001_initial_tenant_schema.sql
+\ir ../db/migrations/002_portal_domain_schema.sql
+\ir ../db/migrations/003_runtime_role_grants.sql
+\ir ../db/migrations/004_case_visibility_index.sql
+\ir ../db/migrations/005_nullable_announcement_publication.sql
+\ir ../db/migrations/006_announcement_publication_consistency.sql
+
+-- Seed two tenants and records as the disposable database owner.
+INSERT INTO portal_tenants (id, name, country_code) VALUES
+ ('10000000-0000-0000-0000-000000000001', 'Synthetic tenant A', 'BR'),
+ ('20000000-0000-0000-0000-000000000002', 'Synthetic tenant B', 'MX');
+
+INSERT INTO portal_user_tenant_memberships (tenant_id, cognito_sub, role) VALUES
+ ('10000000-0000-0000-0000-000000000001', 'integration-user-a', 'resident'),
+ ('20000000-0000-0000-0000-000000000002', 'integration-user-b', 'resident');
+
+INSERT INTO portal_cases (id, tenant_id, reference, title, created_by_sub) VALUES
+ ('10000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'CASE-A', 'Tenant A case', 'integration-user-a'),
+ ('20000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000002', 'CASE-B', 'Tenant B case', 'integration-user-b');
+
+-- Validate publication-state constraints for drafts and published announcements.
+INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
+VALUES ('10000000-0000-0000-0000-000000000001', 'Draft', 'Draft body', FALSE, NULL);
+INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
+VALUES ('10000000-0000-0000-0000-000000000001', 'Published', 'Published body', TRUE, now());
+
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
+    VALUES ('10000000-0000-0000-0000-000000000001', 'Invalid draft', 'Body', FALSE, now());
+    RAISE EXCEPTION 'Publication constraint accepted a draft timestamp';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
+    VALUES ('10000000-0000-0000-0000-000000000001', 'Invalid published', 'Body', TRUE, NULL);
+    RAISE EXCEPTION 'Publication constraint accepted a published row without timestamp';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $$;
+
+-- Exercise the real migration-created RLS policies and runtime grants.
+SET ROLE portal_app;
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM portal_cases) <> 0 THEN
+    RAISE EXCEPTION 'Cases are visible without tenant context';
+  END IF;
+END $$;
+
+BEGIN;
+SELECT set_config('app.user_sub', 'integration-user-a', TRUE);
+SELECT set_config('app.tenant_id', '10000000-0000-0000-0000-000000000001', TRUE);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM portal_cases) <> 1 OR
+     (SELECT count(*) FROM portal_cases WHERE reference = 'CASE-B') <> 0 THEN
+    RAISE EXCEPTION 'Actual schema RLS tenant isolation failed';
+  END IF;
+  IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
+    RAISE EXCEPTION 'Actual schema membership self-read policy failed';
+  END IF;
+
+  BEGIN
+    INSERT INTO portal_cases (tenant_id, reference, title, created_by_sub)
+    VALUES ('20000000-0000-0000-0000-000000000002', 'FORGED', 'Cross tenant', 'integration-user-a');
+    RAISE EXCEPTION 'Actual schema RLS accepted a cross-tenant insert';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $$;
+COMMIT;
+RESET ROLE;
+
+DROP OWNED BY portal_app;
+DROP ROLE portal_app;
