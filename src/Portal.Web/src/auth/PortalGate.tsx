@@ -138,6 +138,12 @@ export default function PortalGate() {
     try{await client.createFacilityBlock({facilityKey:blockFacility.trim(),startsAt:new Date(blockStarts).toISOString(),endsAt:new Date(blockEnds).toISOString(),reason:blockReason.trim()});setBlockFacility("");setBlockStarts("");setBlockEnds("");setBlockReason("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zablokować obiektu.");}
   }
+  async function deleteFacilityBlock(id:string){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.deleteFacilityBlock(id);await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się usunąć blokady.");}
+  }
   async function updateBookingStatus(bookingId:string,status:"approved"|"rejected"|"cancelled"){
     if(!selected||!identity) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
@@ -218,7 +224,7 @@ export default function PortalGate() {
             </div>
             <div className="rounded-xl border p-3">
               <b className="text-sm">Blokady i dostępność obiektów ({blocks.length})</b>
-              {blocks.slice(0,10).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.facilityKey} · {x.reason} · {new Date(x.startsAt).toLocaleString()}</p>)}
+              {blocks.slice(0,10).map(x=><div key={x.id} className="mt-2 flex items-start justify-between gap-2 text-xs text-slate-600"><span>{x.facilityKey} · {x.reason} · {new Date(x.startsAt).toLocaleString()}</span>{(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&<button type="button" onClick={()=>deleteFacilityBlock(x.id)} className="text-red-700 underline">Usuń blokadę</button>}</div>)}
               {!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}
             </div>
           </div>
