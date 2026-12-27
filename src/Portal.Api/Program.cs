@@ -406,6 +406,54 @@ api.MapPost("/bookings", async (
     });
 });
 
+api.MapPost("/bookings/{bookingId:guid}/status", async (
+    Guid bookingId,
+    UpdateBookingStatusRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (request.Status is not ("approved" or "rejected" or "cancelled"))
+        return Results.BadRequest(new { error = "Unsupported booking status." });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is null) return Results.Forbid();
+
+    var canManage = role is "manager" or "board" or "security";
+    var canCancelOwn = role == "resident" || role is "manager" or "board";
+    if ((request.Status is "approved" or "rejected") && !canManage)
+        return Results.Forbid();
+    if (request.Status == "cancelled" && !canCancelOwn)
+        return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        UPDATE portal_bookings
+        SET status = @status
+        WHERE id = @id AND tenant_id = @tenant_id
+          AND (
+            (@status IN ('approved','rejected') AND status = 'pending')
+            OR (@status = 'cancelled' AND status IN ('pending','approved')
+                AND (@can_manage = TRUE OR resident_sub = @subject))
+          )
+        """, connection, transaction);
+    command.Parameters.AddWithValue("status", request.Status);
+    command.Parameters.AddWithValue("id", bookingId);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("can_manage", canManage);
+    command.Parameters.AddWithValue("subject", subject);
+    var changed = await command.ExecuteNonQueryAsync(ct);
+    if (changed == 0)
+        return Results.Conflict(new { error = "Booking not found or its current status does not allow this transition." });
+
+    await transaction.CommitAsync(ct);
+    return Results.Ok(new { id = bookingId, status = request.Status });
+});
+
 api.MapGet("/votes", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -769,6 +817,7 @@ record ProposalResponse(Guid Id, string Title, string Description, string Status
 
 record CreateBookingRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, int PartySize);
 record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, int PartySize);
+record UpdateBookingStatusRequest(string Status);
 record VoteOptionResponse(Guid Id, string Label, int SortOrder);
 record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, List<VoteOptionResponse> Options);
 record CastVoteRequest(Guid OptionId);
