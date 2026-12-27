@@ -36,8 +36,8 @@ This document defines the target model, not a deployed schema. The current branc
 | Cases / status / priority / assignment / history | Dynamics | Do not duplicate |
 | CRM workflows / SLAs / approvals / queues | Dynamics | Do not reproduce |
 | Documents / contracts / attachments | SharePoint linked to CRM | Store no duplicate document repository |
-| Ballots | Verify CRM ownership first | Store only if no existing CRM process owns them |
-| Facility reservations / closures | Verify CRM ownership first | Store only if no existing CRM process owns them |
+| Common-area management and reservations | Outside existing CRM scope | Store operational calendars, availability, closures, conflicts and reservation history |
+| Facility reservations / closures | Portal-native common-area domain | Store operational calendars, availability, closures, conflicts and reservation history |
 | Integration checkpoints / minimal technical audit | Portal | Allowed, minimize and define retention |
 
 A cache or read projection of CRM data is permitted only when necessary, rebuildable from CRM, source-stamped, non-authoritative, and governed by a documented refresh and invalidation policy. It must not become an alternative permission source.
