@@ -51,6 +51,7 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 2. `db/migrations/002_portal_domain_schema.sql`
 3. Provision the `portal_app` login/credential through the approved AWS credential process.
 4. `db/migrations/003_runtime_role_grants.sql`
+5. `db/migrations/004_case_visibility_index.sql`
 
 The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
