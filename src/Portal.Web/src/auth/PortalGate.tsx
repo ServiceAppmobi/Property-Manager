@@ -24,6 +24,17 @@ export default function PortalGate() {
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
   const [caseTitle,setCaseTitle]=useState("");
   const [proposalTitle,setProposalTitle]=useState("");
+  const [announcementTitle,setAnnouncementTitle]=useState("");
+  const [announcementBody,setAnnouncementBody]=useState("");
+  const [publishAnnouncement,setPublishAnnouncement]=useState(true);
+  const [bookingFacility,setBookingFacility]=useState("");
+  const [bookingStarts,setBookingStarts]=useState("");
+  const [bookingEnds,setBookingEnds]=useState("");
+  const [bookingPartySize,setBookingPartySize]=useState("1");
+  const [blockFacility,setBlockFacility]=useState("");
+  const [blockStarts,setBlockStarts]=useState("");
+  const [blockEnds,setBlockEnds]=useState("");
+  const [blockReason,setBlockReason]=useState("");
   const configError=cognitoConfigurationError();
 
   async function refreshMemberships(){
@@ -85,6 +96,30 @@ export default function PortalGate() {
     try{await client.createProposal({title:proposalTitle.trim()});setProposalTitle("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć propozycji.");}
   }
+  async function createAnnouncement(){
+    if(!selected||!identity||!announcementTitle.trim()||!announcementBody.trim()) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.createAnnouncement({title:announcementTitle.trim(),body:announcementBody.trim(),publishImmediately:publishAnnouncement});setAnnouncementTitle("");setAnnouncementBody("");await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć ogłoszenia.");}
+  }
+  async function createBooking(){
+    if(!selected||!identity||!bookingFacility.trim()||!bookingStarts||!bookingEnds) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.createBooking({facilityKey:bookingFacility.trim(),startsAt:new Date(bookingStarts).toISOString(),endsAt:new Date(bookingEnds).toISOString(),partySize:Number(bookingPartySize)});setBookingFacility("");setBookingStarts("");setBookingEnds("");setBookingPartySize("1");await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zarezerwować obiektu.");}
+  }
+  async function createFacilityBlock(){
+    if(!selected||!identity||!blockFacility.trim()||!blockStarts||!blockEnds||!blockReason.trim()) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.createFacilityBlock({facilityKey:blockFacility.trim(),startsAt:new Date(blockStarts).toISOString(),endsAt:new Date(blockEnds).toISOString(),reason:blockReason.trim()});setBlockFacility("");setBlockStarts("");setBlockEnds("");setBlockReason("");await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zablokować obiektu.");}
+  }
+  async function castVote(voteId:string,optionId:string){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.castVote(voteId,optionId);await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się oddać głosu.");}
+  }
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCases([]);setAnnouncements([]);setProposals([]);setBookings([]);setVotes([]);setBlocks([]);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -109,13 +144,36 @@ export default function PortalGate() {
             <div className="rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>{announcements.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title}</p>)}{!announcements.length&&<p className="text-xs text-slate-400 mt-2">Brak opublikowanych ogłoszeń.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Propozycje ({proposals.length})</b>{proposals.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title} · {x.status}</p>)}{!proposals.length&&<p className="text-xs text-slate-400 mt-2">Brak propozycji.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Rezerwacje ({bookings.length})</b>{bookings.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>)}{!bookings.length&&<p className="text-xs text-slate-400 mt-2">Brak rezerwacji.</p>}</div>
-            <div className="rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>{votes.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title} · {x.status} · {x.options.length} opcji</p>)}{!votes.length&&<p className="text-xs text-slate-400 mt-2">Brak głosowań.</p>}</div>
+            <div className="rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>{votes.slice(0,5).map(x=><div key={x.id} className="mt-2"><p className="text-xs text-slate-700">{x.title} · {x.status}</p>{x.status==="open"&&x.options.map(option=><button key={option.id} onClick={()=>castVote(x.id,option.id)} className="block mt-1 text-xs rounded-lg border px-2 py-1 hover:border-blue-500">{option.label}</button>)}</div>)}{!votes.length&&<p className="text-xs text-slate-400 mt-2">Brak głosowań.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Blokady obiektów ({blocks.length})</b>{blocks.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.facilityKey} · {x.reason}</p>)}{!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}</div>
           </div>
           {(selected.role==="manager"||selected.role==="board"||selected.role==="resident") && <div className="grid sm:grid-cols-2 gap-3 mt-4">
             <form onSubmit={e=>{e.preventDefault();createCase();}} className="border rounded-xl p-3"><label className="text-sm font-semibold">Nowe zgłoszenie<input value={caseTitle} onChange={e=>setCaseTitle(e.target.value)} maxLength={180} required className="input mt-2" placeholder="Krótki opis problemu"/></label><button disabled={!caseTitle.trim()} className="mt-2 rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Wyślij zgłoszenie</button></form>
             <form onSubmit={e=>{e.preventDefault();createProposal();}} className="border rounded-xl p-3"><label className="text-sm font-semibold">Nowa propozycja<input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} maxLength={180} required className="input mt-2" placeholder="Tytuł propozycji"/></label><button disabled={!proposalTitle.trim()} className="mt-2 rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Wyślij propozycję</button></form>
           </div>}
+          {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-4 border rounded-xl p-3 grid gap-2">
+            <b className="text-sm">Nowe ogłoszenie</b>
+            <input value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł ogłoszenia"/>
+            <textarea value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} maxLength={12000} required className="input min-h-24" placeholder="Treść ogłoszenia"/>
+            <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={publishAnnouncement} onChange={e=>setPublishAnnouncement(e.target.checked)}/> Opublikuj od razu (odznacz, aby zapisać szkic)</label>
+            <button disabled={!announcementTitle.trim()||!announcementBody.trim()||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Zapisz ogłoszenie</button>
+          </form>}
+          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createBooking();}} className="mt-4 border rounded-xl p-3 grid sm:grid-cols-2 gap-2">
+            <b className="text-sm sm:col-span-2">Rezerwacja obiektu</b>
+            <input value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} maxLength={80} required className="input" placeholder="Obiekt, np. sala"/>
+            <input type="number" min="1" max="100" value={bookingPartySize} onChange={e=>setBookingPartySize(e.target.value)} required className="input" aria-label="Liczba osób"/>
+            <label className="text-xs">Od<input type="datetime-local" value={bookingStarts} onChange={e=>setBookingStarts(e.target.value)} required className="input mt-1"/></label>
+            <label className="text-xs">Do<input type="datetime-local" value={bookingEnds} onChange={e=>setBookingEnds(e.target.value)} required className="input mt-1"/></label>
+            <button disabled={!bookingFacility.trim()||!bookingStarts||!bookingEnds||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50 sm:col-span-2">Wyślij rezerwację</button>
+          </form>}
+          {(selected.role==="manager"||selected.role==="security")&&<form onSubmit={e=>{e.preventDefault();createFacilityBlock();}} className="mt-4 border rounded-xl p-3 grid sm:grid-cols-2 gap-2">
+            <b className="text-sm sm:col-span-2">Blokada obiektu / zamknięcie</b>
+            <input value={blockFacility} onChange={e=>setBlockFacility(e.target.value)} maxLength={80} required className="input" placeholder="Obiekt"/>
+            <input value={blockReason} onChange={e=>setBlockReason(e.target.value)} maxLength={500} required className="input" placeholder="Powód blokady"/>
+            <label className="text-xs">Od<input type="datetime-local" value={blockStarts} onChange={e=>setBlockStarts(e.target.value)} required className="input mt-1"/></label>
+            <label className="text-xs">Do<input type="datetime-local" value={blockEnds} onChange={e=>setBlockEnds(e.target.value)} required className="input mt-1"/></label>
+            <button disabled={!blockFacility.trim()||!blockReason.trim()||!blockStarts||!blockEnds||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50 sm:col-span-2">Zapisz blokadę</button>
+          </form>}
         </section>}
         <button onClick={logout} className="mt-5 text-sm text-slate-600 underline">Wyloguj</button>
       </div> : challenge ? <form onSubmit={submitCode} className="mt-6 grid gap-3">
