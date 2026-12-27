@@ -32,6 +32,22 @@ No generic collection/CRUD endpoint is exposed.
 
 The API requires a configured exact `PORTAL_WEB_ORIGIN`; it does not use wildcard CORS. The API requires `X-Tenant-Id` on tenant-scoped requests. The header is only a tenant selector, never proof of membership. `GET /api/v1/memberships` returns active memberships for the validated Cognito `sub`; every tenant-scoped request then rechecks that subject against the selected tenant inside the request transaction. Membership suspension takes effect on the next request. The database RLS policies are a second enforcement boundary. Cognito access tokens are validated against the configured issuer/JWKS, expiry, `token_use=access`, and exact app `client_id`; ID tokens are rejected.
 
+## Automated security tests
+
+The API CI pipeline starts a disposable PostgreSQL 16 service and runs
+`tests/postgres-rls.sql`. The test uses synthetic tenant A/B records and a
+non-owner runtime role to verify that missing tenant context returns no rows,
+tenant A cannot read tenant B data, membership reads are self-scoped,
+transaction-local tenant context does not leak after commit, and cross-tenant
+inserts are rejected by RLS. This is a focused database-policy test, not a
+substitute for end-to-end Cognito/API tests or the full release security matrix.
+
+Run locally against a disposable PostgreSQL database:
+
+```bash
+PGPASSWORD=postgres psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-rls.sql
+```
+
 ## Build and run
 
 ```bash
