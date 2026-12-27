@@ -14,6 +14,7 @@ END $$;
 \ir ../db/migrations/004_case_visibility_index.sql
 \ir ../db/migrations/005_nullable_announcement_publication.sql
 \ir ../db/migrations/006_announcement_publication_consistency.sql
+ir ../db/migrations/007_facility_overlap_indexes.sql
 
 -- Seed two tenants and records as the disposable database owner.
 INSERT INTO portal_tenants (id, name, country_code) VALUES
@@ -27,6 +28,13 @@ INSERT INTO portal_user_tenant_memberships (tenant_id, cognito_sub, role) VALUES
 INSERT INTO portal_cases (id, tenant_id, reference, title, created_by_sub) VALUES
  ('10000000-0000-0000-0000-000000000011', '10000000-0000-0000-0000-000000000001', 'CASE-A', 'Tenant A case', 'integration-user-a'),
  ('20000000-0000-0000-0000-000000000022', '20000000-0000-0000-0000-000000000002', 'CASE-B', 'Tenant B case', 'integration-user-b');
+
+INSERT INTO portal_bookings
+ (id, tenant_id, facility_key, resident_sub, starts_at, ends_at, party_size)
+VALUES
+ ('10000000-0000-0000-0000-000000000033',
+  '10000000-0000-0000-0000-000000000001', 'pool', 'integration-user-a',
+  now() + interval '2 days', now() + interval '2 days 1 hour', 2);
 
 -- Validate publication-state constraints for drafts and published announcements.
 INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
@@ -73,6 +81,16 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
     RAISE EXCEPTION 'Actual schema membership self-read policy failed';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM portal_bookings
+    WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+      AND facility_key = 'pool'
+      AND status IN ('pending','approved')
+      AND starts_at < now() + interval '2 days 30 minutes'
+      AND ends_at > now() + interval '2 days 30 minutes'
+  ) THEN
+    RAISE EXCEPTION 'Facility overlap fixture was not visible to the authorized tenant';
   END IF;
 
   BEGIN
