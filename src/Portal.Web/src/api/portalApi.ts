@@ -60,6 +60,13 @@ export interface BookingItem {
   partySize: number;
 }
 
+export interface BookingStatusHistoryItem {
+  previousStatus: string | null;
+  newStatus: string;
+  changedBySub: string;
+  changedAt: string;
+}
+
 export interface FacilityBlockItem {
   id: string;
   facilityKey: string;
@@ -214,6 +221,10 @@ export class PortalApiClient {
       method: "POST",
       body: JSON.stringify({ status }),
     });
+  }
+
+  listBookingHistory(bookingId: string): Promise<BookingStatusHistoryItem[]> {
+    return this.request(`/api/v1/bookings/${encodeURIComponent(bookingId)}/history`);
   }
 
   createBooking(input: CreateBooking): Promise<unknown> {
