@@ -16,7 +16,7 @@ No CRM credentials were read or changed. No Dataverse metadata was available thr
 | Contact details and communication history | Dynamics 365 |
 | Resident cases and their statuses, categories, priorities, assignments and history, where configured | Dynamics 365 |
 | Existing business rules, queues, SLAs and approval processes | Dynamics 365 |
-| Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM records |
+| Resident document records, metadata, relationships and document processes | Dynamics 365; physical files in existing integrated SharePoint |
 | Common-area management and reservations (calendars, availability, closures, booking conflicts, reservation lifecycle) | Portal operational store (PostgreSQL) |
 | Technical integration checkpoints and minimal operational audit | Portal operational store |
 
