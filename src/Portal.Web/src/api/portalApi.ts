@@ -82,6 +82,13 @@ export interface CreateAnnouncement {
   publishImmediately: boolean;
 }
 
+export interface CreateVote {
+  title: string;
+  description?: string;
+  options: string[];
+  endsAt?: string | null;
+}
+
 export interface CreateFacilityBlock {
   facilityKey: string;
   startsAt: string;
@@ -205,6 +212,13 @@ export class PortalApiClient {
 
   listVotes(): Promise<VoteItem[]> {
     return this.request("/api/v1/votes");
+  }
+
+  createVote(input: CreateVote): Promise<unknown> {
+    return this.request("/api/v1/votes", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
   }
 
   castVote(voteId: string, optionId: string): Promise<unknown> {
