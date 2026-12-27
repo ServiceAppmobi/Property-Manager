@@ -53,6 +53,27 @@ VALUES
   '10000000-0000-0000-0000-000000000001', 'pool',
   now() + interval '5 days', now() + interval '5 days 1 hour', 'Maintenance', 'integration-user-a');
 
+-- Tenant B has its own rows so the RLS assertions prove isolation against real data.
+INSERT INTO portal_bookings
+ (id, tenant_id, facility_key, resident_sub, starts_at, ends_at, party_size)
+VALUES
+ ('20000000-0000-0000-0000-000000000066',
+  '20000000-0000-0000-0000-000000000002', 'terrace', 'integration-user-b',
+  now() + interval '3 days', now() + interval '3 days 1 hour', 1);
+
+INSERT INTO portal_common_areas
+ (id, tenant_id, name, description, capacity, created_by_sub)
+VALUES
+ ('20000000-0000-0000-0000-000000000077',
+  '20000000-0000-0000-0000-000000000002', 'terrace', 'Tenant B terrace', 10, 'integration-user-b');
+
+INSERT INTO portal_facility_blocks
+ (id, tenant_id, facility_key, starts_at, ends_at, reason, created_by_sub)
+VALUES
+ ('20000000-0000-0000-0000-000000000088',
+  '20000000-0000-0000-0000-000000000002', 'terrace',
+  now() + interval '6 days', now() + interval '6 days 1 hour', 'Tenant B maintenance', 'integration-user-b');
+
 -- Validate publication-state constraints for drafts and published announcements.
 INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
 VALUES ('10000000-0000-0000-0000-000000000001', 'Draft', 'Draft body', FALSE, NULL);
@@ -103,6 +124,14 @@ BEGIN
      (SELECT count(*) FROM portal_common_areas WHERE tenant_id = '20000000-0000-0000-0000-000000000002') <> 0 THEN
     RAISE EXCEPTION 'Common-area RLS tenant isolation failed';
   END IF;
+  IF (SELECT count(*) FROM portal_bookings) <> 1 OR
+     EXISTS (SELECT 1 FROM portal_bookings WHERE tenant_id = '20000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'Booking RLS tenant isolation failed';
+  END IF;
+  IF (SELECT count(*) FROM portal_facility_blocks) <> 1 OR
+     EXISTS (SELECT 1 FROM portal_facility_blocks WHERE tenant_id = '20000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'Facility-block RLS tenant isolation failed';
+  END IF;
   INSERT INTO portal_common_areas (tenant_id, name, description, capacity, created_by_sub)
   VALUES ('10000000-0000-0000-0000-000000000001', 'Gym', 'Fitness room', 12, 'integration-user-a');
   UPDATE portal_common_areas SET capacity = 15
@@ -135,6 +164,11 @@ BEGIN
      EXISTS (SELECT 1 FROM portal_booking_status_history
              WHERE tenant_id = '20000000-0000-0000-0000-000000000002') THEN
     RAISE EXCEPTION 'Booking audit history insert or tenant RLS failed';
+  END IF;
+  IF (SELECT count(*) FROM portal_booking_status_history h
+      JOIN portal_bookings b ON b.tenant_id = h.tenant_id AND b.id = h.booking_id
+      WHERE b.tenant_id = '20000000-0000-0000-0000-000000000002') <> 0 THEN
+    RAISE EXCEPTION 'Booking history exposed another tenant''s audit rows';
   END IF;
   DELETE FROM portal_facility_blocks
   WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
