@@ -15,8 +15,7 @@ BEGIN
   END IF;
 END $$;
 
-GRANT CONNECT ON DATABASE CURRENT_DATABASE() TO portal_app;
-GRANT USAGE ON SCHEMA public TO portal_app;
+-- Grant CONNECT on the selected database separately by its exact database name.\nGRANT USAGE ON SCHEMA public TO portal_app;
 
 -- First implemented API slice only.
 GRANT SELECT ON portal_user_tenant_memberships TO portal_app;
