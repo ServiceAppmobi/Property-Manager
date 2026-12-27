@@ -2,7 +2,7 @@
 
 ## Decision
 
-The existing Dynamics 365 / Dataverse environment is the authoritative source of truth for business information and processes already defined there. The Portal is a user experience and workflow channel over that existing system. It must not become a parallel CRM.
+Dynamics 365 / Dataverse is the authoritative system for **all processes concerning communities, buildings, apartments/units, owners, residents and resident documents**. The Portal uses existing CRM records, relationships, permissions and workflows; it must not become a parallel CRM. The only business area outside the existing CRM scope is **management of common areas and reservations**: calendars, availability, booking rules, closures/blocks, conflict prevention and reservation history. Dynamics manages document records, links and processes; physical document files remain in the existing SharePoint repository integrated with CRM.
 
 No CRM credentials were read or changed. No Dataverse metadata was available through an active Dynamics connector during this audit. Therefore, the actual table names, columns, relationships, choices, workflows and security roles remain unverified. Implementation must not guess them.
 
@@ -17,7 +17,7 @@ No CRM credentials were read or changed. No Dataverse metadata was available thr
 | Resident cases and their statuses, categories, priorities, assignments and history, where configured | Dynamics 365 |
 | Existing business rules, queues, SLAs and approval processes | Dynamics 365 |
 | Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM records |
-| Common-area management and reservations (calendars, availability, closures, booking conflicts, reservation lifecycle) | Portal operational store |
+| Common-area management and reservations (calendars, availability, closures, booking conflicts, reservation lifecycle) | Portal operational store (PostgreSQL) |
 | Technical integration checkpoints and minimal operational audit | Portal operational store |
 
 PostgreSQL must not become a second source of truth for communities, buildings, apartments/units, owners, residents, resident documents, CRM memberships/permissions, cases or any other community/property-management process. Its business scope is limited to common-area management and reservations: calendars, availability, booking rules, closures, conflict prevention and reservation history. Physical documents remain in the existing SharePoint repository; CRM owns document records, links and workflows. Any cache must be a rebuildable, source-stamped projection with a defined refresh and invalidation policy.
@@ -48,7 +48,7 @@ Reuse the existing sites, libraries, folders, content types and CRM document lin
 
 The current branch contains an initial standalone Cognito/PostgreSQL tenant and case model. That implementation is not yet aligned with this decision and is not production-ready. In particular, the local tenant, membership and case tables currently act as business records.
 
-Do not deploy or onboard customers using that standalone business-data model. Do not add more CRM-owned business features to it. The next implementation phase is metadata discovery and a verified mapping, followed by refactoring CRM-owned routes to Dataverse. Keep PostgreSQL only for approved Portal-native transactions and minimal integration state.
+Do not deploy or onboard customers using that standalone business-data model. Do not add more CRM-owned business features to it. The next implementation phase is metadata discovery and a verified mapping, followed by refactoring CRM-owned routes to Dataverse. Keep PostgreSQL only for common-area management/reservation operations and minimal integration state.
 
 This decision does not authorize changes to the existing Dynamics CRM, SharePoint, mobile ServiceApp backend, mobile databases, iOS, Android, Stripe or AWS infrastructure.
 
