@@ -76,8 +76,9 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 5. `db/migrations/004_case_visibility_index.sql`
 6. `db/migrations/005_nullable_announcement_publication.sql`
 7. `db/migrations/006_announcement_publication_consistency.sql`
+8. `db/migrations/007_facility_overlap_indexes.sql`
 
-Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. The API's read query also excludes any invalid/null publication timestamp defensively.
+Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
 
 The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
