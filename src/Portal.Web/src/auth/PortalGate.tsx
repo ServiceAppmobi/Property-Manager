@@ -35,6 +35,8 @@ export default function PortalGate() {
   const [commonAreaDescription,setCommonAreaDescription]=useState("");
   const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
+  const [communityTimeZone,setCommunityTimeZone]=useState("");
+  const [timeZoneLoading,setTimeZoneLoading]=useState(false);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
     const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+calendarOffset*7+index);
@@ -98,6 +100,26 @@ export default function PortalGate() {
     if(failures.length) setModuleError("Nie udało się pobrać danych Portalu: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
     setLoadingData(false);
   }
+  async function loadTenantTimeZone(membership:PortalMembership,currentIdentity:PortalIdentity){
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    setTimeZoneLoading(true);
+    try{
+      const settings=await client.getTenantSettings();
+      setCommunityTimeZone(settings.timeZone??"");
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się pobrać strefy czasowej wspólnoty.");}
+    finally{setTimeZoneLoading(false);}
+  }
+  async function saveTenantTimeZone(){
+    if(!selected||!identity||!communityTimeZone.trim())return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    setTimeZoneLoading(true);
+    try{
+      await client.updateTenantTimeZone(communityTimeZone.trim());
+      setModuleError(null);
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zapisać strefy czasowej.");}
+    finally{setTimeZoneLoading(false);}
+  }
+
   async function saveCommonArea(){
     if(!selected||!identity||!commonAreaName.trim()) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
@@ -174,11 +196,21 @@ export default function PortalGate() {
         <p className="text-sm text-slate-600">Zalogowano jako <b>{identity.username}</b>.</p>
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
         {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
-          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
         {selected && <section className="mt-5 border-t pt-5">
           <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
+          <section className="mt-4 rounded-xl border p-3">
+            <b className="text-sm">Strefa czasowa wspólnoty</b>
+            <p className="text-xs text-slate-600 mt-1">Ustaw identyfikator IANA właściwy dla lokalizacji tej wspólnoty (np. America/Sao_Paulo, America/Mexico_City lub Europe/Madrid). Nie jest on wyliczany z kraju.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <input aria-label="Strefa czasowa IANA" value={communityTimeZone} onChange={e=>setCommunityTimeZone(e.target.value)} placeholder="America/Sao_Paulo" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" disabled={selected.role!=="manager"||timeZoneLoading}/>
+              {selected.role==="manager"&&<button type="button" onClick={saveTenantTimeZone} disabled={timeZoneLoading||!communityTimeZone.trim()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white disabled:opacity-50">{timeZoneLoading?"Zapisywanie…":"Zapisz strefę"}</button>}
+            </div>
+            {selected.role!=="manager"&&<p className="text-xs text-slate-500 mt-1">Zmiana dostępna wyłącznie dla zarządcy.</p>}
+            {timeZoneLoading&&<p className="text-xs text-slate-500 mt-1">Ładowanie ustawień…</p>}
+          </section>
           {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
