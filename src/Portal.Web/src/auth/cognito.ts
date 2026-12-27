@@ -17,6 +17,7 @@ export interface PortalMembership {
 }
 export interface PortalIdentity {
   username: string;
+  sub: string;
   accessToken: string;
   memberships: PortalMembership[];
 }
@@ -41,6 +42,6 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
     credentials: "omit", redirect: "error", cache: "no-store",
   });
   if (!response.ok) throw new Error(response.status === 401 ? "Sesja wygasła. Zaloguj się ponownie." : "Nie udało się pobrać członkostw wspólnot.");
-  return { username: user.username, accessToken: token, memberships: await response.json() };
+  return { username: user.username, sub: user.userId, accessToken: token, memberships: await response.json() };
 }
 export async function portalSignOut() { await signOut(); }
