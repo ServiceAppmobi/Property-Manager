@@ -525,7 +525,7 @@ api.MapPost("/announcements", async (
     await using var command = new NpgsqlCommand("""
         INSERT INTO portal_announcements
           (id, tenant_id, title, body, is_published, published_at)
-        VALUES (@id, @tenant_id, @title, @body, @publish, CASE WHEN @publish THEN now() ELSE now() END)
+        VALUES (@id, @tenant_id, @title, @body, @publish, CASE WHEN @publish THEN now() ELSE NULL END)
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
     command.Parameters.AddWithValue("tenant_id", tenantId);
