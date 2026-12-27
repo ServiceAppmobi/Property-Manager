@@ -31,6 +31,7 @@ export default function PortalGate() {
   const [commonAreaName,setCommonAreaName]=useState("");
   const [commonAreaDescription,setCommonAreaDescription]=useState("");
   const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
+  const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
     const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+index);
@@ -102,7 +103,7 @@ export default function PortalGate() {
       setModuleError("Pojemność musi być liczbą całkowitą od 1 do 10 000.");return;
     }
     try{
-      const payload={name:commonAreaName.trim(),description:commonAreaDescription.trim(),capacity};
+      const payload={name:commonAreaName.trim(),description:commonAreaDescription.trim(),capacity,requireApproval:commonAreaRequireApproval};
       if(commonAreaId){
         const current=commonAreas.find(x=>x.id===commonAreaId);
         await client.updateCommonArea(commonAreaId,{...payload,isActive:current?.isActive??true});
@@ -121,7 +122,7 @@ export default function PortalGate() {
     if(!selected||!identity) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
     try{
-      await client.updateCommonArea(area.id,{name:area.name,description:area.description,capacity:area.capacity,isActive:!area.isActive});
+      await client.updateCommonArea(area.id,{name:area.name,description:area.description,capacity:area.capacity,requireApproval:area.requireApproval,isActive:!area.isActive});
       await loadModules(selected,identity);
     }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu części wspólnej.");}
   }
@@ -174,7 +175,7 @@ export default function PortalGate() {
                 {area.description&&<p className="mt-1 text-slate-600">{area.description}</p>}
                 {area.capacity!==null&&<p className="mt-1 text-slate-500">Pojemność: {area.capacity} osób</p>}
                 {(selected.role==="manager"||selected.role==="board")&&<div className="mt-2 flex flex-wrap gap-3">
-                  <button type="button" onClick={()=>{setCommonAreaId(area.id);setCommonAreaName(area.name);setCommonAreaDescription(area.description);setCommonAreaCapacity(area.capacity===null?"":String(area.capacity));}} className="text-blue-700 underline">Edytuj</button>
+                  <button type="button" onClick={()=>{setCommonAreaId(area.id);setCommonAreaName(area.name);setCommonAreaDescription(area.description);setCommonAreaCapacity(area.capacity===null?"":String(area.capacity));setCommonAreaRequireApproval(area.requireApproval);}} className="text-blue-700 underline">Edytuj</button>
                   <button type="button" onClick={()=>toggleCommonArea(area)} className="text-blue-700 underline">{area.isActive?"Dezaktywuj":"Aktywuj"}</button>
                   {area.isActive&&<button type="button" onClick={()=>deactivateCommonArea(area.id)} className="text-red-700 underline">Archiwizuj</button>}
                 </div>}
@@ -186,9 +187,10 @@ export default function PortalGate() {
               <input value={commonAreaName} onChange={e=>setCommonAreaName(e.target.value)} maxLength={120} required className="input" placeholder="Nazwa, np. basen, siłownia, sala"/>
               <input value={commonAreaCapacity} onChange={e=>setCommonAreaCapacity(e.target.value)} type="number" min="1" max="10000" className="input" placeholder="Pojemność (opcjonalnie)"/>
               <textarea value={commonAreaDescription} onChange={e=>setCommonAreaDescription(e.target.value)} maxLength={2000} className="input min-h-16 sm:col-span-2" placeholder="Opis i zasady korzystania"/>
+              <label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={commonAreaRequireApproval} onChange={e=>setCommonAreaRequireApproval(e.target.checked)}/> Wymagaj zatwierdzenia rezerwacji przez zarządcę / zarząd</label>
               <div className="flex gap-2 sm:col-span-2">
                 <button disabled={!commonAreaName.trim()||loadingData} className="rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">{commonAreaId?"Zapisz zmiany":"Dodaj obiekt"}</button>
-                {commonAreaId&&<button type="button" onClick={()=>{setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");}} className="rounded-lg border text-sm px-3 py-2">Anuluj</button>}
+                {commonAreaId&&<button type="button" onClick={()=>{setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");setCommonAreaRequireApproval(true);}} className="rounded-lg border text-sm px-3 py-2">Anuluj</button>}
               </div>
             </form>}
           </section>
