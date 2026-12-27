@@ -1,46 +1,48 @@
 # Portal API ownership audit
 
-Status: implementation inventory against the confirmed read-only Portal scope. No production API or infrastructure changes.
+Status: implementation inventory against the agreed split ownership model. No production API or infrastructure changes.
 
 ## Agreed scope
 
-Dynamics CRM is the sole system of record and management interface for all property-management processes, including communities, properties, units, residents, documents, common areas, facilities, reservations, availability, approvals, statuses and history.
+The Portal fully manages **common areas, facilities, availability, calendars and reservations**, including reservation creation, approval, cancellation, status and operational history. These capabilities are not available in CRM.
 
-The Portal is read-only presentation. It displays authorized CRM information and does not create, edit, delete, approve, reject, cancel or otherwise manage any business record. This includes common-area and reservation functions. Resident files continue to be managed inside CRM; no Portal document module or direct SharePoint integration is required.
+Dynamics CRM remains the management system for communities, properties, units, residents, owners, contacts, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. The Portal may display authorized CRM-owned information but must not mutate it.
 
-Dataverse/API integration is deferred. Do not invent a local substitute or treat prototype data as live CRM data.
+Dataverse/API integration is deferred. Resident documents remain managed in CRM using existing CRM document handling; no direct SharePoint integration or separate Portal document manager is in scope.
 
 ## Current API inventory
 
-| Existing route/data area | Confirmed target | Current implementation |
+| Existing route/data area | Target ownership | Current implementation / action |
 |---|---|---|
-| `/memberships`, `portal_tenants`, `portal_user_tenant_memberships` | Display authorized CRM context only; CRM owns membership and roles | Local prototype; not authoritative |
-| `/cases`, `portal_cases`, case status history | Read-only CRM presentation | Local CRUD/status writes; out of scope |
-| `/announcements` | Read-only CRM presentation | Local create/publish writes; out of scope |
-| `/proposals` | Read-only CRM presentation | Local create writes; out of scope |
-| `/votes`, ballots and options | Read-only CRM presentation | Local poll/ballot writes; out of scope |
-| `/bookings`, `portal_bookings` | Read-only CRM presentation | Local booking create/status writes; out of scope |
-| `/facility-blocks`, `portal_facility_blocks` | Read-only CRM presentation | Local closure writes; out of scope |
-| Resident documents and file links | Display only through approved CRM-managed presentation, if required | No Portal document API or SharePoint integration |
+| `/memberships`, `portal_tenants`, `portal_user_tenant_memberships` | Access context must be securely established for Portal-owned operations; CRM owns CRM business roles/relationships | Local prototype; do not treat as CRM authority |
+| `/cases`, `portal_cases`, case status history | Dynamics CRM | Local CRUD/status writes are out of scope; display only after future CRM read integration |
+| `/announcements` | Dynamics CRM | Local create/publish writes are out of scope; display only after future CRM read integration |
+| `/proposals` | Dynamics CRM | Local create writes are out of scope; display only after future CRM read integration |
+| `/votes`, ballots and options | Dynamics CRM | Local poll/ballot writes are out of scope; display only after future CRM read integration |
+| `/bookings`, `portal_bookings` | Portal | Retain/refine as Portal-owned reservation management |
+| `/facility-blocks`, `portal_facility_blocks` | Portal | Retain/refine as Portal-owned availability/time-block management |
+| Common-area/facility inventory and configuration | Portal | Ensure full Portal-owned domain model and API coverage |
+| Reservation calendars, approvals, cancellations and audit history | Portal | Ensure complete Portal-owned API and UI workflows |
+| Resident documents and file links | Dynamics CRM | No Portal document API or SharePoint integration |
 
-## Safety findings
+## Safety and completeness findings
 
-1. Current API routes perform business writes in PostgreSQL, including bookings, booking decisions and facility closures. These operations contradict the confirmed read-only scope.
-2. Current local membership records are not an authority for CRM-managed community access or roles.
-3. Local cases, announcements, proposals, polls and ballots are prototype scaffolding, not production workflows.
-4. Do not replace CRM with local PostgreSQL tables or duplicate CRM data to keep the prototype operational.
-5. Do not delete prototype tables or data without a reviewed migration and retention decision.
-6. No Dataverse API, CRM configuration changes, direct SharePoint access, AWS deployment or production traffic changes are part of this phase.
+1. Booking and facility-block writes are not inherently out of scope; they are required Portal-owned capabilities. Their current implementation still needs a completeness/security audit.
+2. The current schema/API must be checked for common-area inventory/configuration, calendar views, reservation lifecycle, approval/cancellation rules, concurrency/overlap checks and audit history.
+3. Local case, announcement, proposal and voting writes conflict with CRM ownership and must not be exposed as Portal business workflows.
+4. Local membership rows must not be used as proof of CRM business authorization. Portal-owned operations need an explicit, server-enforced access model.
+5. Do not copy CRM-owned business records into PostgreSQL as authoritative local workflows.
+6. Do not delete prototype tables or data without a reviewed migration and retention decision.
+7. No Dataverse API, CRM configuration changes, direct SharePoint access, AWS deployment or production traffic changes are part of this phase.
 
 ## Work that can proceed
 
-- Refactor Portal screens to read-only presentation: remove/disable create, edit, delete, approve, reject, cancel, publish, vote and booking-management actions.
-- Remove local business write calls from the frontend.
-- Identify and isolate prototype API write endpoints so they cannot be exposed as production functionality.
-- Keep sample/demo data clearly marked as non-live.
-- Prepare a future read-only data contract without guessing CRM table or field names.
-- Preserve the existing CRM-managed user experience for all business changes.
+- Keep and complete Portal-owned common-area, facility, availability, calendar and reservation workflows.
+- Verify create/manage/approve/cancel behavior, role boundaries, overlap protection, concurrency and audit history.
+- Remove or isolate Portal write calls for CRM-owned cases, announcements, proposals and voting.
+- Keep CRM-owned sample/demo data clearly marked as non-live.
+- Prepare a future read-only CRM display contract without guessing CRM table or field names.
 
 ## Release status
 
-The current code is not aligned with the agreed read-only scope and is not production-ready. This audit is documentation only; runtime behavior has not yet been changed.
+The current implementation is not yet verified against the split ownership model and is not production-ready. This audit is documentation only; runtime behavior has not yet been changed.
