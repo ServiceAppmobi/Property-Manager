@@ -449,6 +449,115 @@ api.MapPost("/votes/{voteId:guid}/ballots", async (
     return Results.Created($"/api/v1/votes/{voteId}/ballots", new { submitted = true });
 });
 
+
+api.MapPost("/announcements", async (
+    CreateAnnouncementRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 180 ||
+        string.IsNullOrWhiteSpace(request.Body) || request.Body.Length > 12000)
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["announcement"] = ["Title (1–180 characters) and body (1–12,000 characters) are required."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    var id = Guid.NewGuid();
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_announcements
+          (id, tenant_id, title, body, is_published, published_at)
+        VALUES (@id, @tenant_id, @title, @body, @publish, CASE WHEN @publish THEN now() ELSE now() END)
+        """, connection, transaction);
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("title", request.Title.Trim());
+    command.Parameters.AddWithValue("body", request.Body.Trim());
+    command.Parameters.AddWithValue("publish", request.PublishImmediately);
+    await command.ExecuteNonQueryAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/announcements/{id}",
+        new { id, title = request.Title.Trim(), isPublished = request.PublishImmediately });
+});
+
+api.MapGet("/facility-blocks", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+    await using var command = new NpgsqlCommand("""
+        SELECT id, facility_key, starts_at, ends_at, reason
+        FROM portal_facility_blocks
+        WHERE tenant_id = @tenant_id AND ends_at > now()
+        ORDER BY starts_at
+        LIMIT 500
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    var blocks = new List<FacilityBlockResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            blocks.Add(new FacilityBlockResponse(reader.GetGuid(0), reader.GetString(1),
+                reader.GetFieldValue<DateTimeOffset>(2), reader.GetFieldValue<DateTimeOffset>(3),
+                reader.GetString(4)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(blocks);
+});
+
+api.MapPost("/facility-blocks", async (
+    CreateFacilityBlockRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.FacilityKey) || request.FacilityKey.Length > 80 ||
+        string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 500 ||
+        request.StartsAt >= request.EndsAt || request.EndsAt <= DateTimeOffset.UtcNow)
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["block"] = ["Facility, reason, and a valid future time range are required."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "security")) return Results.Forbid();
+
+    var id = Guid.NewGuid();
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_facility_blocks
+          (id, tenant_id, facility_key, starts_at, ends_at, reason, created_by_sub)
+        VALUES (@id, @tenant_id, @facility, @starts_at, @ends_at, @reason, @subject)
+        """, connection, transaction);
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("facility", request.FacilityKey.Trim());
+    command.Parameters.AddWithValue("starts_at", request.StartsAt);
+    command.Parameters.AddWithValue("ends_at", request.EndsAt);
+    command.Parameters.AddWithValue("reason", request.Reason.Trim());
+    command.Parameters.AddWithValue("subject", subject);
+    await command.ExecuteNonQueryAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/facility-blocks/{id}", new { id });
+});
+
 app.Run();
 
 static string RequiredEnvironment(string name) =>
@@ -515,3 +624,7 @@ record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTime
 record VoteOptionResponse(Guid Id, string Label, int SortOrder);
 record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, List<VoteOptionResponse> Options);
 record CastVoteRequest(Guid OptionId);
+
+record CreateAnnouncementRequest(string Title, string Body, bool PublishImmediately);
+record CreateFacilityBlockRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
+record FacilityBlockResponse(Guid Id, string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
