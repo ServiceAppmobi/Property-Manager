@@ -27,6 +27,29 @@ export interface UpdateCommonArea extends CreateCommonArea {
   isActive: boolean;
 }
 
+export interface CaseItem {
+  id: string;
+  reference: string;
+  title: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+}
+
+export interface ProposalItem {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  createdAt: string;
+}
+
 export interface BookingItem {
   id: string;
   facilityKey: string;
@@ -145,6 +168,43 @@ export class PortalApiClient {
     });
   }
 
+  createCase(input: CreateCase): Promise<unknown> {
+    return this.request("/api/v1/cases", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  listCases(): Promise<CaseItem[]> {
+    return this.request("/api/v1/cases");
+  }
+
+  updateCaseStatus(caseId: string, status: CaseStatus): Promise<{ id: string; previousStatus: CaseStatus; status: CaseStatus }> {
+    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  listAnnouncements(): Promise<AnnouncementItem[]> {
+    return this.request("/api/v1/announcements");
+  }
+
+  createAnnouncement(input: CreateAnnouncement): Promise<unknown> {
+    return this.request("/api/v1/announcements", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  listProposals(): Promise<ProposalItem[]> {
+    return this.request("/api/v1/proposals");
+  }
+
+  createProposal(input: CreateProposal): Promise<unknown> {
+    return this.request("/api/v1/proposals", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
   listBookings(): Promise<BookingItem[]> {
     return this.request("/api/v1/bookings");
   }
@@ -177,6 +237,23 @@ export class PortalApiClient {
     return this.request("/api/v1/facility-blocks", {
       method: "POST",
       body: JSON.stringify(input),
+    });
+  }
+  listVotes(): Promise<VoteItem[]> {
+    return this.request("/api/v1/votes");
+  }
+
+  createVote(input: CreateVote): Promise<unknown> {
+    return this.request("/api/v1/votes", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  castVote(voteId: string, optionId: string): Promise<unknown> {
+    return this.request(`/api/v1/votes/${encodeURIComponent(voteId)}/ballots`, {
+      method: "POST",
+      body: JSON.stringify({ optionId }),
     });
   }
 }
