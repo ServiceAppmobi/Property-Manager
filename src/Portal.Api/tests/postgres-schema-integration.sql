@@ -18,6 +18,7 @@ END $$;
 \ir ../db/migrations/008_vote_creation_grants.sql
 \ir ../db/migrations/009_case_status_history.sql
 \ir ../db/migrations/010_common_areas.sql
+\ir ../db/migrations/011_booking_status_history.sql
 
 -- Seed two tenants and records as the disposable database owner.
 INSERT INTO portal_tenants (id, name, country_code) VALUES
@@ -124,6 +125,16 @@ BEGIN
     AND facility_key = 'pool' AND status = 'pending';
   IF (SELECT status FROM portal_bookings WHERE facility_key = 'pool') <> 'approved' THEN
     RAISE EXCEPTION 'Portal booking lifecycle update grant failed';
+  END IF;
+  INSERT INTO portal_booking_status_history
+    (tenant_id, booking_id, previous_status, new_status, changed_by_sub)
+  SELECT tenant_id, id, 'pending', 'approved', 'integration-user-a'
+    FROM portal_bookings
+    WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND facility_key = 'pool';
+  IF (SELECT count(*) FROM portal_booking_status_history) <> 1 OR
+     EXISTS (SELECT 1 FROM portal_booking_status_history
+             WHERE tenant_id = '20000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'Booking audit history insert or tenant RLS failed';
   END IF;
   DELETE FROM portal_facility_blocks
   WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
