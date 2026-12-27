@@ -26,11 +26,11 @@ No AWS resources have been created or changed by this workstream. CloudFormation
 
 1. **Read-only infrastructure/source discovery** — recorded in [discovery.md](discovery.md), [source-audit.md](source-audit.md) and [load-balancer-assessment.md](load-balancer-assessment.md).
 2. **Target architecture decision** — Dynamics authority, SharePoint documents and narrow Portal-native operational storage documented in [dynamics-central-system-decision.md](dynamics-central-system-decision.md) and [architecture.md](architecture.md).
-3. **CRM and SharePoint metadata discovery** — blocked until authorized Dynamics metadata and SharePoint relationship information are available. Do not guess logical names, fields, processes or roles. Use [dynamics-mapping-template.md](dynamics-mapping-template.md) to record verified mappings.
-4. **Refactor prototype authorization/data model** — resolve identity, community/property access and permissions from CRM. Remove local business membership and CRM-owned business/case authority. Keep PostgreSQL business data only for common-area management and reservations.
-5. **API/UI mapping** — map each screen/action to a verified CRM read/command, SharePoint document relation or approved Portal-native transaction.
-6. **Security and integration tests** — verify cross-community denial, CRM role revocation, SharePoint record-level access and existing CRM workflow behavior.
-7. **Infrastructure approval and deployment** — only after the above gates and separate explicit approval.
+3. **Keep CRM-owned processes in CRM** — no Dataverse API, direct SharePoint access or Portal document workflow is being built in this phase. Resident files continue to be managed from Dynamics CRM.
+4. **Refactor the Portal scope** — retain only common-area management and reservations as Portal-native business functionality. Do not create local copies of CRM memberships, communities, residents or processes.
+5. **Strengthen reservation operations** — improve booking/facility-block validation, concurrency handling, tenant isolation tests and the related UI. The current local membership check remains prototype-only and is not production authorization.
+6. **Retire prototype CRM modules safely** — isolate or disable local cases, announcements, proposals and voting; do not drop tables or data without a reviewed migration plan.
+7. **Infrastructure approval and deployment** — only after the supported authorization boundary is settled and separate explicit deployment approval is given.
 
 ## Acceptance criteria
 
@@ -45,6 +45,6 @@ No AWS resources have been created or changed by this workstream. CloudFormation
 
 Historical CRM clues extracted from SharePoint are recorded in [legacy model evidence](dynamics-legacy-model-evidence.md); they are not current Dataverse metadata and must not be hardcoded.
 
-## Dynamics 365 integration gate
+## CRM boundary
 
-See [Dynamics integration contract](dynamics-integration-contract.md). The current API's local cases, announcements, proposals, votes and membership tables are prototype scaffolding, not authoritative production data. Booking and facility-block authorization is also not production-ready until membership and scope checks are resolved through Dynamics. PostgreSQL is reserved for common-area operations and reservations. Do not deploy the current API as production until the CRM adapter, identity mapping, SharePoint access path and cross-community tests are implemented and verified.
+See [Dynamics integration contract](dynamics-integration-contract.md) and [API ownership audit](api-ownership-audit.md). CRM remains authoritative for communities, residents, resident files and CRM-managed processes. This phase deliberately does not implement Dataverse, direct SharePoint access or a Portal document module. PostgreSQL is reserved for common-area operations and reservations. Current local membership authorization is prototype-only; do not deploy it as production authorization.
