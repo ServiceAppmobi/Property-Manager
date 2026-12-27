@@ -20,7 +20,7 @@ END $$;
 GRANT USAGE ON SCHEMA public TO portal_app;
 
 -- First implemented API slice only.
-GRANT SELECT ON portal_user_tenant_memberships TO portal_app;
+GRANT SELECT ON portal_user_tenant_memberships, portal_tenants TO portal_app;
 GRANT SELECT, INSERT ON portal_cases TO portal_app;
 GRANT SELECT, INSERT ON portal_announcements TO portal_app;
 GRANT SELECT, INSERT ON portal_proposals TO portal_app;
@@ -29,6 +29,6 @@ GRANT SELECT, INSERT ON portal_facility_blocks TO portal_app;
 GRANT SELECT ON portal_votes, portal_vote_options TO portal_app;
 GRANT INSERT ON portal_vote_ballots TO portal_app;
 
--- No privileges on votes, ballots, bookings, settings, facility blocks,
--- messages, videoconferences, tenant administration, or schema objects until
--- their typed endpoints and authorization tests have been implemented.
+-- No write privileges on votes/ballots/bookings/settings/messages or
+-- videoconferences beyond the explicit grants above. Tenant administration
+-- remains migration-owner only.
