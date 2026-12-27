@@ -12,16 +12,16 @@ This folder is the infrastructure workstream for the Portal Zarządcy MVP. It is
 - No database or API credentials in Git, build logs, or chat.
 - Dynamics integration is read-only. SharePoint access is restricted to explicitly selected sites and read-only permissions.
 - Tenant identity is resolved and authorized by the backend. A tenant ID supplied by the browser is never an authorization decision.
-- Provisioning and production traffic changes are separate approval gates. The current commit contains documentation only; it creates no AWS resources.
+- Provisioning and production traffic changes are separate approval gates. The current branch contains documentation and CloudFormation templates only; it creates no AWS resources.
 
 ## Work sequence
 
 1. **Infrastructure discovery and design** — completed read-only inventory; see [discovery](discovery.md) and [architecture](architecture.md).
-2. **Isolated IaC baseline** — define the ECR, ECS, IAM, log, security-group and PostgreSQL resources as a separately deployable stack.
-3. **Load Balancer compatibility** — add only a dedicated host-header rule and target group after the Portal service is healthy; never alter mobile/default routing.
-4. **Authentication and tenant boundary** — separate Cognito User Pool/app client, backend JWT validation, server-side tenant membership and tenant-scoped data access.
-5. **Microsoft integrations** — Dynamics read-only app permissions; SharePoint `Sites.Selected` with read access to approved sites; secrets in Secrets Manager.
-6. **Security verification** — tenant-isolation tests, cross-tenant document denial tests, DB network restrictions, JWT validation and audit logging.
+2. **Isolated IaC baseline** — first CloudFormation templates created and parsed successfully by AWS `ValidateTemplate`: [networking.yaml](networking.yaml), [database.yaml](database.yaml), [compute.yaml](compute.yaml). No resources deployed.
+3. **Load Balancer compatibility** — verified safe reuse; add only a dedicated host-header rule and target group after the Portal service is healthy; never alter mobile/default routing. See [load-balancer-assessment.md](load-balancer-assessment.md).
+4. **Authentication and tenant boundary** — design documented in [tenant-data-model.md](tenant-data-model.md); Cognito User Pool/app client and backend JWT validation still to implement.
+5. **Microsoft integrations** — least-privilege model documented in [integration-permissions.md](integration-permissions.md); actual Entra permissions and site mappings still to configure.
+6. **Security verification** — test matrix written in [security-test-matrix.md](security-test-matrix.md); automated tests still to implement and run.
 7. **First-customer release gate** — only after tests pass, configure production hostname/routing and onboard the first customer.
 
 ## Acceptance criteria
