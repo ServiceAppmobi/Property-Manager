@@ -16,6 +16,7 @@ END $$;
 \ir ../db/migrations/006_announcement_publication_consistency.sql
 \ir ../db/migrations/007_facility_overlap_indexes.sql
 \ir ../db/migrations/008_vote_creation_grants.sql
+\ir ../db/migrations/009_case_status_history.sql
 
 -- Seed two tenants and records as the disposable database owner.
 INSERT INTO portal_tenants (id, name, country_code) VALUES
@@ -82,6 +83,12 @@ BEGIN
   END IF;
   IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
     RAISE EXCEPTION 'Actual schema membership self-read policy failed';
+  END IF;
+  UPDATE portal_cases SET status = 'in_progress' WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND reference = 'CASE-A';
+  INSERT INTO portal_case_status_history (tenant_id, case_id, previous_status, new_status, changed_by_sub)
+  SELECT tenant_id, id, 'open', 'in_progress', 'integration-user-a' FROM portal_cases WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND reference = 'CASE-A';
+  IF (SELECT status FROM portal_cases WHERE reference = 'CASE-A') <> 'in_progress' OR (SELECT count(*) FROM portal_case_status_history) <> 1 THEN
+    RAISE EXCEPTION 'Case status update or audit history grant/RLS failed';
   END IF;
   INSERT INTO portal_votes (tenant_id, title, description, status, starts_at, created_by_sub)
   VALUES ('10000000-0000-0000-0000-000000000001', 'Integration poll', 'Test', 'open', now(), 'integration-user-a');
