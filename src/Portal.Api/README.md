@@ -89,3 +89,23 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 - Configure the ALB health check to `/health/ready` after confirming the container port (8080).
 - Dataverse/CRM integration is not implemented; do not represent CRM-owned sample data as live.
 - No AWS provisioning, production routing change or deployment is authorized by this README.
+
+
+## Community time-zone settings
+
+Each Portal tenant has an optional IANA `time_zone` setting. It is intentionally
+left NULL on migration and must be configured by a tenant manager; the API does
+not infer a zone from the country code because Brazil and Mexico span multiple
+time zones.
+
+- `GET /api/v1/tenant-settings` returns the selected tenant's settings.
+- `PUT /api/v1/tenant-settings/time-zone` accepts `{ "timeZone": "America/Sao_Paulo" }`
+  and is restricted to the manager role.
+- The API validates the identifier against PostgreSQL's `pg_timezone_names`.
+- Runtime database access is limited to updating the `time_zone` column; no
+  general tenant update permission is granted.
+
+This establishes configuration storage and authorization. Booking input/display
+must still be converted to and rendered in the configured community time zone,
+including daylight-saving gaps and overlaps, before this feature is considered
+complete.
