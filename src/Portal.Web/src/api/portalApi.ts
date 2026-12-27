@@ -167,6 +167,12 @@ export class PortalApiClient {
     return this.request("/api/v1/facility-blocks");
   }
 
+  deleteFacilityBlock(id: string): Promise<void> {
+    return this.request(`/api/v1/facility-blocks/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  }
+
   createFacilityBlock(input: CreateFacilityBlock): Promise<unknown> {
     return this.request("/api/v1/facility-blocks", {
       method: "POST",
