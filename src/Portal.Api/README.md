@@ -1,76 +1,49 @@
-# Portal API (isolated MVP)
+# Portal API — Portal-owned operations
 
-This is a new, separate Portal service. It does not reference or modify the ServiceApp mobile WebService.
+This is a separate Portal service. It does not reference or modify the ServiceApp mobile WebService.
+
+## Ownership boundary
+
+The Portal API exposes operational writes only for Portal-owned domains:
+- common areas and facilities;
+- facility availability/time blocks;
+- reservations, including creation, approval, rejection and cancellation.
+
+Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. The Portal API does not expose write routes for those CRM-owned domains.
+
+Dataverse/API integration is deferred. This API does not currently read live CRM data. Do not treat local Portal membership records or sample data as CRM authority.
 
 ## Current API surface
 
-- `GET /api/v1/memberships` — list only the authenticated user's active tenant memberships and server-assigned roles; no tenant header is accepted on this discovery route.
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — database connectivity readiness.
-- `GET /api/v1/cases` — list the caller's own cases; manager and board roles can view all cases in the active tenant. Security and accountant roles do not receive other residents' case details.
-- `POST /api/v1/cases` — create a case (manager, board, or resident role).
-- `POST /api/v1/cases/{caseId}/status` — manager/board-only case status workflow (`open`, `in_progress`, `resolved`, `closed`) with a tenant-scoped audit record; closed cases are terminal.
-- `GET /api/v1/announcements` — list published tenant announcements.
-- `POST /api/v1/announcements` — create a tenant announcement (manager or board; optional immediate publication).
-- `GET /api/v1/proposals` — list tenant proposals.
-- `POST /api/v1/proposals` — submit a tenant proposal (manager, board, or resident).
-- `GET /api/v1/bookings` — list the caller's bookings; manager, board, and security roles can view tenant bookings.
-- `POST /api/v1/bookings` — request a facility booking, with overlap checks against bookings and facility blocks.
+- `GET /api/v1/memberships` — list the authenticated user's active Portal tenant memberships and Portal operational role.
+- `GET /api/v1/common-areas` — list common areas for the selected tenant.
+- `POST /api/v1/common-areas` — create a common area (manager/board).
+- `PUT /api/v1/common-areas/{commonAreaId}` — update name, description, capacity and active state (manager/board).
+- `DELETE /api/v1/common-areas/{commonAreaId}` — deactivate a common area without deleting historical reservation references (manager/board).
+- `GET /api/v1/bookings` — list the caller's bookings; manager, board and security roles can view tenant bookings.
+- `POST /api/v1/bookings` — create a reservation for an active Portal common area; checks capacity, time range and conflicts.
 - `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
-- `GET /api/v1/facility-blocks` — list future facility closures.
-- `POST /api/v1/facility-blocks` — create a closure (manager or security role).
-- `GET /api/v1/votes` — list tenant polls, anonymous per-option totals, and the caller's own ballot state; expired open polls are returned as closed.
-- `POST /api/v1/votes` — create and immediately open a poll with 2–8 unique options (manager or board only).
-- `POST /api/v1/votes/{voteId}/ballots` — cast one ballot per user for an open poll; duplicate and expired submissions are rejected.
+- `GET /api/v1/facility-blocks` — list future facility closures/time blocks.
+- `POST /api/v1/facility-blocks` — create a closure for an active common area (manager or security role).
 
-No generic collection/CRUD endpoint is exposed.
+There are intentionally no Portal API write routes for CRM-owned cases, announcements, proposals, votes, residents or documents. The Portal UI must not send business writes for those domains.
 
-## Required runtime configuration
+## Authorization and tenant isolation
 
 - `COGNITO_AUTHORITY`: exact Cognito User Pool issuer URL.
 - `COGNITO_APP_CLIENT_ID`: Portal app client ID; access tokens must contain matching `client_id` and `token_use=access`.
 - `PORTAL_DB_CONNECTION`: Secrets Manager-injected PostgreSQL connection string for the least-privilege application role.
-- `PORTAL_WEB_ORIGIN`: exact HTTPS origin of the deployed Portal UI (scheme + host, no path); CORS allows only this origin and the required API headers/methods.
+- `PORTAL_WEB_ORIGIN`: exact HTTPS origin of the deployed Portal UI (scheme + host, no path); CORS permits only this origin and required methods/headers.
 
-The API requires a configured exact `PORTAL_WEB_ORIGIN`; it does not use wildcard CORS. The API requires `X-Tenant-Id` on tenant-scoped requests. The header is only a tenant selector, never proof of membership. `GET /api/v1/memberships` returns active memberships for the validated Cognito `sub`; every tenant-scoped request then rechecks that subject against the selected tenant inside the request transaction. Membership suspension takes effect on the next request. The database RLS policies are a second enforcement boundary. Cognito access tokens are validated against the configured issuer/JWKS, expiry, `token_use=access`, and exact app `client_id`; ID tokens are rejected.
+The API requires a configured exact `PORTAL_WEB_ORIGIN`. Tenant-scoped requests require `X-Tenant-Id`; this header is a selector, never proof of membership. Every tenant-scoped request validates the Cognito `sub` against Portal operational membership inside the request transaction and applies transaction-local PostgreSQL RLS context. Runtime DB role must not own tables and must not have `BYPASSRLS`. Manager/board authorization is enforced server-side for common-area management; resident/security access is constrained by each operation.
 
-## Automated security tests
+Reservation and closure creation use a tenant/facility advisory transaction lock and check overlapping active reservations and blocks. Booking creation also requires an active common-area record and enforces its configured capacity. Common-area deactivation is soft so historical bookings remain meaningful.
 
-The API CI pipeline starts a disposable PostgreSQL 16 service and runs two
-database suites:
+## Database migrations
 
-- `tests/postgres-rls.sql` checks isolated RLS behavior, including missing
-  tenant context, cross-tenant reads/inserts, self-scoped membership reads,
-  and transaction-local context cleanup.
-- `tests/postgres-schema-integration.sql` applies migrations 001–009 in order,
-  checks runtime-role grants, validates announcement publication constraints,
-  and exercises the actual migration-created RLS policies against synthetic
-  tenants A and B.
-
-These database tests do not replace end-to-end Cognito/API tests or the full
-release security matrix.
-
-Run locally against a disposable PostgreSQL database:
-
-```bash
-PGPASSWORD=postgres psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-rls.sql
-PGPASSWORD=postgres psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-schema-integration.sql
-```
-
-## Build and run
-
-```bash
-dotnet restore src/Portal.Api/Portal.Api.csproj
-dotnet publish src/Portal.Api/Portal.Api.csproj -c Release -o src/Portal.Api/publish
-docker build -t portal-api:local src/Portal.Api
-```
-
-The Dockerfile expects the publish output in `src/Portal.Api/publish`.
-
-## Important deployment gates
-
-- Do not deploy until the Cognito pool/client and app DB role are created and verified.
-- Apply SQL migrations in order using a dedicated migration/owner identity, never the runtime application identity:
+Apply in order with the dedicated migration/owner identity, never the runtime application identity:
 
 1. `db/migrations/001_initial_tenant_schema.sql`
 2. `db/migrations/002_portal_domain_schema.sql`
@@ -82,11 +55,34 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 8. `db/migrations/007_facility_overlap_indexes.sql`
 9. `db/migrations/008_vote_creation_grants.sql`
 10. `db/migrations/009_case_status_history.sql`
+11. `db/migrations/010_common_areas.sql`
 
-Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. Migration 008 grants the runtime role insert-only access to polls and options; the API limits poll creation to manager and board roles. Migration 009 adds tenant-isolated case status history and the narrowly scoped database grants required by the API; only manager/board requests can invoke the status transition endpoint. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
+Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API no longer exposes their case/announcement/proposal/voting workflows; do not use those tables as CRM substitutes. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates.
 
-The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
+## Automated security tests
+
+The API CI pipeline starts a disposable PostgreSQL 16 service and runs:
+- `tests/postgres-rls.sql` — tenant boundary behavior and transaction-local context cleanup.
+- `tests/postgres-schema-integration.sql` — applies migrations 001–009 and checks the migration-created policies against synthetic tenants A and B.
+
+The current schema integration test must be extended to apply migration 010 and verify common-area RLS and grants before this API is production-ready. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
+
+## Build and run
+
+```bash
+dotnet restore src/Portal.Api/Portal.Api.csproj
+dotnet publish src/Portal.Api/Portal.Api.csproj -c Release -o src/Portal.Api/publish
+docker build -t portal-api:local src/Portal.Api
+```
+
+The Dockerfile expects the publish output in `src/Portal.Api/publish`.
+
+## Deployment gates
+
+- Do not deploy until the Cognito pool/client, Portal membership administration and DB runtime role are created and verified.
+- Apply migrations only with the dedicated migration identity.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
 - Never inject the PostgreSQL master credential into this service.
 - Configure the ALB health check to `/health/ready` after confirming the container port (8080).
-- The current frontend is still a prototype; these endpoints are only the first typed API slice, not a complete replacement for its action surface.
+- Dataverse/CRM integration is not implemented; do not represent CRM-owned sample data as live.
+- No AWS provisioning, production routing change or deployment is authorized by this README.
