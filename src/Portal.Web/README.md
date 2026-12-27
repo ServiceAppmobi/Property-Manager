@@ -13,7 +13,7 @@ The build produces `dist/`. A committed lockfile is required for `npm ci`; if th
 
 ## Authentication and tenant selection
 
-The web entry point renders `src/auth/PortalGate.tsx`, not the recovered prototype. Authentication uses the dedicated Portal Cognito User Pool through AWS Amplify Auth. The UI obtains the Cognito access token from the SDK and calls `GET /api/v1/memberships`. Tenant names and roles shown in the UI come from that authenticated API response. The user cannot select or impersonate a role.
+The web entry point renders `src/auth/PortalGate.tsx`. Authentication uses the dedicated Portal Cognito User Pool through AWS Amplify Auth. The UI obtains the Cognito access token from the SDK and calls `GET /api/v1/memberships`. Portal tenant membership and operational role are returned by the authenticated Portal API. The user cannot select or impersonate a role.
 
 Configure the variables documented in `.env.example` in the deployment environment:
 
@@ -26,33 +26,35 @@ These Vite variables are public client configuration, not secrets. Never put pas
 
 The current sign-in screen handles standard password sign-in, SMS/email/TOTP confirmation, and the forced new-password challenge. MFA selection/setup and password recovery are not yet implemented and must be completed and tested before production onboarding.
 
-## Current UI/API integration
+## Functional ownership in the Portal
 
-After the user selects an active membership, the gate loads these typed API resources for that tenant:
+The Portal owns and manages these operational modules:
 
-- cases;
-- published announcements;
-- proposals;
-- bookings;
-- votes and options;
-- future facility blocks.
+- **Common areas and facilities:** list, create, edit, activate/deactivate, archive, description, capacity and reservation-approval policy.
+- **Reservations:** create and list reservations, enforce active common area and capacity, prevent overlapping reservations, approve/reject pending requests and cancel eligible bookings.
+- **Calendars:** seven-day reservation calendar view.
+- **Availability:** create/list/remove facility time blocks and closures.
 
-It exposes create actions for cases, proposals, announcements, polls, bookings, and facility closures; residents can cast ballots and cancel their own eligible bookings, while management/security roles can process booking decisions according to server-side permissions. Server-side authorization remains authoritative; hiding a button is never the security boundary.
+The API client is in `src/api/portalApi.ts`. It sends the access token and selected tenant ID, does not persist tokens itself, and uses typed, domain-specific endpoints. The API enforces authorization and tenant isolation; hiding a button is never the security boundary.
 
-The API client is in `src/api/portalApi.ts`. It sends the access token and selected tenant ID, does not persist tokens itself, and uses no generic CRUD/action endpoint.
+## Dynamics CRM boundary
 
-## Recovered prototype and production gate
+Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. The Portal may display authorized CRM-owned information in a future phase, but it does not manage those records.
 
-The original recovered `App.tsx` contains a generic `POST actions` CRUD adapter, local role/community selectors, and seeded demonstration data. It is not mounted by the current application entry point and must not be reconnected to production. Keep the prototype as a visual/source reference only until each remaining module is migrated to explicit typed endpoints.
+Dataverse/API integration is deferred. The current Portal does not show live CRM data. Resident files continue to be managed in Dynamics CRM using its existing document handling; there is no separate Portal document manager or direct SharePoint integration.
+
+## Legacy prototype and production gate
+
+The recovered `src/App.tsx` contains a generic `POST actions` CRUD adapter, local role/community selectors, and seeded demonstration data. It is not mounted by the current application entry point and must not be reconnected to production. Keep it as a visual/source reference only.
 
 Before production deployment:
 
 1. Provision and verify the separate Portal Cognito User Pool and app client.
 2. Complete password recovery, forced password change, and every supported MFA enrollment/selection path.
 3. Add a committed npm lockfile and enforce reproducible CI builds.
-4. Complete all remaining module write workflows and their server-side authorization tests.
+4. Complete common-area configuration, calendar/time-zone rules, reservation audit history and any remaining operational workflows.
 5. Verify tenant isolation and PostgreSQL RLS using a non-owner runtime role.
-6. Implement tenant-authorized SharePoint document access and read-only Dynamics integration.
+6. Implement a separately approved, read-only Dynamics presentation integration that respects CRM authorization.
 7. Run end-to-end tests against deployed staging resources before enabling customer access.
 
 This UI is an integration milestone, not a production-ready release.
