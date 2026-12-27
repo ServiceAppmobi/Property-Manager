@@ -1,16 +1,18 @@
-# Portal Zarządcy — read-only presentation workstream
+# Portal Zarządcy — split ownership workstream
 
 This folder documents the Portal Zarządcy workstream. It is separate from the ServiceApp mobile application and public website.
 
 ## Non-negotiable system boundaries
 
-- Dynamics CRM is the sole system of record and management interface for all property-management processes: communities, buildings, apartments, owners, residents, documents, common areas, facilities, reservations, availability, approvals, statuses and history.
-- The Portal is a read-only presentation channel. It may display authorized information and statuses, but must not create, edit, delete, approve, reject, cancel, vote, publish or otherwise manage business records.
-- Common-area management and reservations are also fully managed in Dynamics CRM. They are not Portal-native transactions.
+- **Portal owns full management of common areas and facilities**, including inventory/configuration and operational settings.
+- **Portal owns full management of reservations and calendars**, including availability, schedules, time blocks, booking creation, approval, cancellation, status and history.
+- These Portal-owned capabilities are not available in Dynamics CRM. Do not move them into CRM or treat them as display-only.
+- Dynamics CRM remains the management system for communities, buildings, apartments, owners, residents, contacts, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes.
+- The Portal may display authorized CRM-owned information, but it must not create, edit, delete or otherwise manage CRM-owned records.
 - Resident documents remain managed from within Dynamics CRM using its existing document handling. No separate Portal document module or direct SharePoint integration is in scope.
-- Dataverse/API integration is deferred. Do not invent local data or workflows as a replacement for CRM.
-- Do not use PostgreSQL as an alternative business database for Portal operations. Any future technical cache must be explicitly approved, read-only, non-authoritative and rebuildable from its source.
-- Cognito may authenticate users but must not define business roles or community access. Any future CRM-backed presentation must respect CRM's existing authorization model.
+- Dataverse/API integration is deferred. Do not invent a local CRM substitute or claim the Portal is connected to CRM.
+- PostgreSQL may persist Portal-owned common-area/facility/reservation/calendar data. It must not be used as a shadow CRM for CRM-owned records.
+- Cognito may authenticate users but must not by itself define business roles or community access. Enforce server-side authorization for Portal-owned operations.
 - Financial transactions for the Portal belong to the Hexagon DSD Ltd Stripe account, not SERVICEAPP S.L. No payment integration is authorized by this infrastructure work.
 - Rollout planning: Brazil and Mexico first, then the wider Americas. Do not create or use a Canadian backend.
 - AWS region: `eu-west-2` (London).
@@ -21,25 +23,27 @@ Do not modify the mobile ECS service, mobile task definition, mobile ECR reposit
 
 ## Current implementation warning
 
-The current branch includes a standalone Cognito/PostgreSQL prototype with local business data and write endpoints. This conflicts with the confirmed read-only Portal scope. Do not deploy it or onboard customers using it as a business system. No AWS resources have been created or changed by this workstream. CloudFormation files are drafts; validation is not deployment approval.
+The current branch includes a standalone Cognito/PostgreSQL prototype. Booking and facility-block functionality is in the Portal ownership domain, but common-area configuration, complete calendar workflows, authorization and auditability still require verification. Local cases, announcements, proposals, votes and CRM-like memberships are not substitutes for CRM-owned workflows. Do not deploy the current prototype as production until the scope and security audit is complete.
+
+No AWS resources have been created or changed by this workstream. CloudFormation files are drafts; validation is not deployment approval.
 
 ## Work sequence
 
-1. **Audit current screens and API** — identify every business action, write endpoint and local business table.
-2. **Convert the Portal to read-only presentation** — remove or disable create/edit/delete/approve/reject/cancel/vote/publish/booking-management controls and calls.
-3. **Keep all management in CRM** — communities, residents, documents, common areas, facilities, reservations and all associated workflows remain in Dynamics CRM.
+1. **Audit current screens and API** — classify every screen, action, route and database write by the ownership table.
+2. **Complete Portal-owned modules** — common areas, facilities, availability, calendars and reservations, including approval and cancellation.
+3. **Restrict CRM-owned modules** — presentation only; no local create/edit/delete/approval/cancellation workflows.
 4. **Defer data integration** — no Dataverse API or direct SharePoint work in this phase. Do not claim prototype/demo records are live CRM data.
-5. **Remove or isolate prototype write paths safely** — no production exposure; do not drop tables/data without a reviewed migration.
-6. **Test read-only behavior** — verify there are no business write actions from Portal UI or API.
-7. **Infrastructure approval and deployment** — only after the read-only presentation contract and access model are settled and separate explicit approval is given.
+5. **Keep storage boundaries** — PostgreSQL stores only Portal-owned operational data, never a shadow CRM.
+6. **Test security and behavior** — tenant isolation, authorization, overlap/concurrency rules and audit history.
+7. **Infrastructure approval and deployment** — only after the design and security gates are settled and separate explicit approval is given.
 
 ## Acceptance criteria
 
-- Portal is read-only for every business module, including common areas and reservations.
-- All business creation, editing, approval, cancellation and document management happen in Dynamics CRM.
-- No local PostgreSQL business records or write workflows are used as a substitute for CRM.
-- No direct SharePoint integration or separate document workflow is introduced.
-- Demo data is clearly distinguished from live CRM information.
+- Portal fully manages common areas, facilities, availability, calendars and reservations, including approval and cancellation.
+- CRM remains authoritative for all other property-management processes.
+- CRM-owned information displayed in Portal is clearly distinguished from demo data until a read-only CRM integration is approved.
+- Resident documents remain managed in CRM; no direct SharePoint integration or separate Portal document workflow.
+- Portal-owned data is isolated by tenant/community and protected by server-side authorization.
 - Existing mobile and public systems remain untouched.
 - No AWS provisioning or production routing change occurs without explicit approval.
 
@@ -47,4 +51,4 @@ Historical CRM clues extracted from SharePoint are recorded in [legacy model evi
 
 ## CRM boundary
 
-See [Dynamics integration contract](dynamics-integration-contract.md) and [API ownership audit](api-ownership-audit.md). CRM owns all business data and management processes. The Portal only presents authorized information. Dataverse integration is deferred.
+See [Dynamics integration contract](dynamics-integration-contract.md) and [API ownership audit](api-ownership-audit.md). CRM owns CRM-defined business domains; Portal owns common areas and the complete reservation/calendar domain. Dataverse integration is deferred.
