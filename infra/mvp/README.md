@@ -31,7 +31,7 @@ No AWS resources have been created or changed by this workstream. CloudFormation
 
 1. **Audit current screens and API** — classify every screen, action, route and database write by the ownership table.
 2. **Complete Portal-owned modules** — common areas, facilities, availability, calendars and reservations, including approval and cancellation.
-3. **Restrict CRM-owned modules** — presentation only; no local create/edit/delete/approval/cancellation workflows.
+3. **Respect the CRM boundary without breaking compatibility** — keep all existing CRM-related API routes, DTOs and frontend client contracts intact; do not present local prototype records as live CRM data or add new CRM write workflows. Any future UI treatment must preserve those existing contracts.
 4. **Defer data integration** — no Dataverse API or direct SharePoint work in this phase. Do not claim prototype/demo records are live CRM data.
 5. **Keep storage boundaries** — PostgreSQL stores only Portal-owned operational data, never a shadow CRM.
 6. **Test security and behavior** — tenant isolation, authorization, overlap/concurrency rules and audit history.
