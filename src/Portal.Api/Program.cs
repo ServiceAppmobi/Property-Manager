@@ -469,7 +469,10 @@ api.MapGet("/votes", async (
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
-        SELECT v.id, v.title, v.description, v.status, v.starts_at, v.ends_at,
+        SELECT v.id, v.title, v.description,
+               CASE WHEN v.status = 'open' AND v.ends_at IS NOT NULL AND v.ends_at <= now()
+                    THEN 'closed' ELSE v.status END AS status,
+               v.starts_at, v.ends_at,
                o.id, o.label, o.sort_order,
                COALESCE(ballot_counts.vote_count, 0) AS vote_count,
                EXISTS (
