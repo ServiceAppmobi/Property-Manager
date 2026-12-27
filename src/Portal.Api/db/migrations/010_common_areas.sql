@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS portal_common_areas (
     name varchar(120) NOT NULL,
     description varchar(2000) NOT NULL DEFAULT '',
     capacity integer CHECK (capacity IS NULL OR capacity BETWEEN 1 AND 10000),
+    require_approval boolean NOT NULL DEFAULT TRUE,
     is_active boolean NOT NULL DEFAULT TRUE,
     created_by_sub text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
