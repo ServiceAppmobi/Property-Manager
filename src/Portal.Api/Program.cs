@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
 var clientId = RequiredEnvironment("COGNITO_APP_CLIENT_ID");
 var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
+var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services
@@ -43,10 +44,18 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("PortalWeb", policy =>
+        policy.WithOrigins(portalWebOrigin)
+            .WithMethods("GET", "POST", "OPTIONS")
+            .WithHeaders("Authorization", "Content-Type", "X-Tenant-Id"));
+});
 
 var app = builder.Build();
 
 app.UseHttpsRedirection();
+app.UseCors("PortalWeb");
 app.UseAuthentication();
 app.UseAuthorization();
 
