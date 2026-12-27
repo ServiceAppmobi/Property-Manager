@@ -566,6 +566,32 @@ api.MapPost("/facility-blocks", async (
     return Results.Created($"/api/v1/facility-blocks/{id}", new { id });
 });
 
+api.MapDelete("/facility-blocks/{blockId:guid}", async (
+    Guid blockId,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board" or "security")) return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        DELETE FROM portal_facility_blocks
+        WHERE tenant_id = @tenant_id AND id = @id
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("id", blockId);
+    var affected = await command.ExecuteNonQueryAsync(ct);
+    if (affected == 0) return Results.NotFound();
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+});
+
 app.Run();
 
 static string RequiredEnvironment(string name) =>
