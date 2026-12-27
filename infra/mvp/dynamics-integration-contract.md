@@ -4,39 +4,55 @@ Status: agreed product scope. Dynamics/Dataverse API integration is deferred; th
 
 ## System ownership
 
-Dynamics CRM is the sole system of record and the sole management interface for all property-management processes: communities, buildings, properties, apartments/units, residents/owners, relationships, documents, common areas, facilities, reservations, availability, time blocks, approvals, statuses, history and all other operational workflows.
+The Portal and Dynamics CRM have a split ownership model.
 
-Resident documents and files continue to be managed from within Dynamics CRM using its existing document handling. The Portal must not create a separate document/file module, direct SharePoint integration, document repository or duplicate workflow.
+**Portal-owned functions (full management in Portal):**
+- Common areas and facilities, including their configuration and operational management.
+- Availability, calendars, schedules and time blocks.
+- Reservations/bookings, including creation and lifecycle management.
+- Reservation approval and cancellation.
+- Reservation status and operational history.
 
-The Portal is a presentation channel only. It displays information and current statuses to authorized users. It does not create, edit, delete, approve, reject, cancel, schedule or otherwise manage business records or processes. This read-only rule applies equally to common-area management and reservations.
+These functions are not available in CRM and must not be described as CRM-managed or read-only in the Portal.
+
+**CRM-owned functions (CRM remains the management system):**
+- Communities, buildings, properties, apartments/units, residents, owners and contacts.
+- Cases, announcements, proposals, voting and other existing CRM workflows.
+- Resident document records and files, managed from within Dynamics CRM using its existing document handling.
+- All other property-management processes not explicitly assigned to the Portal above.
+
+The Portal may display authorized CRM-owned information, but it must not create, edit, delete, approve, reject, cancel or otherwise manage CRM-owned records.
 
 ## Explicitly out of scope
 
 - Dataverse Web API, metadata discovery and a Dynamics adapter in this phase.
 - Direct SharePoint API access or file handling.
 - Portal-native document management.
-- Portal-owned booking, reservation, availability, facility, closure or common-area transactions.
-- Local copies of CRM business data, memberships, roles or workflow state.
-- Any Portal-side business-process engine or write endpoint.
+- Moving Portal-owned common-area, calendar or reservation operations into CRM.
+- Duplicating CRM-owned business records, memberships, roles or workflow state in Portal storage.
+- Any Portal-side write operation against CRM-owned records.
 
 No Dynamics or SharePoint configuration changes are authorized by this scope decision.
 
 ## Presentation and access
 
-Cognito may authenticate a Portal user, but authentication alone does not establish community membership or business permissions. Any future display integration must respect access decisions made by the existing CRM security model. Do not treat browser-supplied community IDs, locally stored roles or prototype membership records as authority.
+Cognito may authenticate a Portal user, but authentication alone does not establish community membership or business permissions. Portal-owned operations require server-side authorization and tenant/community isolation. Any future CRM display integration must respect access decisions made by the existing CRM security model.
 
-Until the approved CRM presentation/read integration is available, the Portal must not claim to show live CRM data or enable business actions. A static/prototype display must be clearly identified as such and must not accept real operational changes.
+Until the approved CRM presentation/read integration is available, the Portal must not claim to show live CRM data. CRM-owned demo/sample data must be clearly identified and must not accept operational changes.
 
 ## Current prototype correction
 
-The current MVP contains local prototype routes/tables for memberships, cases, announcements, proposals, votes, bookings and facility blocks. None of these local business records or write operations are part of the target Portal architecture. Keep them out of production use. Retire them through a reviewed code/data migration; do not blindly drop tables or data.
+The current MVP contains local prototype routes/tables for memberships, cases, announcements, proposals, votes, bookings and facility blocks.
+
+- Portal booking, availability and facility operations are in the correct ownership domain, but the current implementation must be audited for completeness, authorization, common-area modelling and auditability.
+- Local membership, case, announcement, proposal and voting records are not authoritative CRM records and must not be presented as such.
+- Do not blindly drop existing tables or data. Retain/refine Portal-owned reservation data; isolate or retire CRM-owned prototype data through a reviewed migration.
 
 ## Release gate
 
-- Portal screens are read-only presentation of CRM-managed information.
-- All business management and writes remain in Dynamics CRM.
-- Common-area management and reservations are also managed entirely in CRM.
+- Portal fully manages common areas, facilities, availability, calendars and reservations, including approval and cancellation.
+- Portal only displays CRM-owned communities, residents, units, documents and other CRM workflows.
 - Resident files remain managed inside Dynamics CRM.
 - No Dataverse API or direct SharePoint integration is introduced in this phase.
-- No local PostgreSQL business database is used as an alternative management system.
+- PostgreSQL is used only for Portal-owned operational domains, not as a shadow CRM.
 - No AWS provisioning, production routing change or deployment occurs without separate approval.
