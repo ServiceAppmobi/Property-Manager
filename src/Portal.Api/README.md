@@ -19,11 +19,11 @@ Dataverse/API integration is deferred. This API does not currently read live CRM
 - `GET /health/ready` — database connectivity readiness.
 - `GET /api/v1/memberships` — list the authenticated user's active Portal tenant memberships and Portal operational role.
 - `GET /api/v1/common-areas` — list common areas for the selected tenant.
-- `POST /api/v1/common-areas` — create a common area (manager/board).
-- `PUT /api/v1/common-areas/{commonAreaId}` — update name, description, capacity and active state (manager/board).
+- `POST /api/v1/common-areas` — create a common area (manager/board), including whether reservations require approval.
+- `PUT /api/v1/common-areas/{commonAreaId}` — update name, description, capacity, reservation-approval policy and active state (manager/board).
 - `DELETE /api/v1/common-areas/{commonAreaId}` — deactivate a common area without deleting historical reservation references (manager/board).
 - `GET /api/v1/bookings` — list the caller's bookings; manager, board and security roles can view tenant bookings.
-- `POST /api/v1/bookings` — create a reservation for an active Portal common area; checks capacity, time range and conflicts.
+- `POST /api/v1/bookings` — create a reservation for an active Portal common area; checks capacity, time range and conflicts, and applies that area's approval policy.
 - `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
 - `GET /api/v1/facility-blocks` — list future facility closures/time blocks.
 - `POST /api/v1/facility-blocks` — create a closure for an active common area (manager or security role).
