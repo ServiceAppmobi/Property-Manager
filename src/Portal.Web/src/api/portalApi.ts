@@ -1,0 +1,210 @@
+export type PortalRole = "manager" | "board" | "security" | "accountant" | "resident";
+
+export interface PortalSession {
+  accessToken: string;
+  tenantId: string;
+}
+
+export interface CaseItem {
+  id: string;
+  reference: string;
+  title: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+}
+
+export interface ProposalItem {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface BookingItem {
+  id: string;
+  facilityKey: string;
+  residentSub: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  partySize: number;
+}
+
+export interface FacilityBlockItem {
+  id: string;
+  facilityKey: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+}
+
+export interface VoteOption {
+  id: string;
+  label: string;
+  sortOrder: number;
+}
+
+export interface VoteItem {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  options: VoteOption[];
+}
+
+export interface CreateBooking {
+  facilityKey: string;
+  startsAt: string;
+  endsAt: string;
+  partySize: number;
+}
+
+export interface CreateProposal {
+  title: string;
+  description?: string;
+}
+
+export interface CreateAnnouncement {
+  title: string;
+  body: string;
+  publishImmediately: boolean;
+}
+
+export interface CreateFacilityBlock {
+  facilityKey: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+}
+
+export class PortalApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PortalApiError";
+  }
+}
+
+/**
+ * Thin typed client for the isolated Portal API.
+ *
+ * The caller must obtain the Cognito access token from the authenticated
+ * session provider. This module deliberately does not persist tokens or
+ * infer tenant identity from local UI state.
+ */
+export class PortalApiClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly getSession: () => PortalSession | null,
+  ) {}
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const session = this.getSession();
+    if (!session?.accessToken || !session.tenantId) {
+      throw new PortalApiError(401, "Zaloguj się, aby kontynuować.");
+    }
+
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+    headers.set("Authorization", `Bearer ${session.accessToken}`);
+    headers.set("X-Tenant-Id", session.tenantId);
+    if (init.body !== undefined) headers.set("Content-Type", "application/json");
+
+    const response = await fetch(new URL(path, this.baseUrl), {
+      ...init,
+      headers,
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const safeMessages: Record<number, string> = {
+        400: "Dane żądania są nieprawidłowe.",
+        401: "Sesja wygasła. Zaloguj się ponownie.",
+        403: "Nie masz uprawnień do tej operacji.",
+        404: "Nie znaleziono wskazanego elementu.",
+        409: "Wybrany termin lub operacja są niedostępne.",
+        429: "Zbyt wiele żądań. Spróbuj ponownie za chwilę.",
+      };
+      throw new PortalApiError(
+        response.status,
+        safeMessages[response.status] ?? "Nie udało się wykonać operacji.",
+      );
+    }
+
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+
+  listCases(): Promise<CaseItem[]> {
+    return this.request("/api/v1/cases");
+  }
+
+  listAnnouncements(): Promise<AnnouncementItem[]> {
+    return this.request("/api/v1/announcements");
+  }
+
+  createAnnouncement(input: CreateAnnouncement): Promise<unknown> {
+    return this.request("/api/v1/announcements", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  listProposals(): Promise<ProposalItem[]> {
+    return this.request("/api/v1/proposals");
+  }
+
+  createProposal(input: CreateProposal): Promise<unknown> {
+    return this.request("/api/v1/proposals", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  listBookings(): Promise<BookingItem[]> {
+    return this.request("/api/v1/bookings");
+  }
+
+  createBooking(input: CreateBooking): Promise<unknown> {
+    return this.request("/api/v1/bookings", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  listFacilityBlocks(): Promise<FacilityBlockItem[]> {
+    return this.request("/api/v1/facility-blocks");
+  }
+
+  createFacilityBlock(input: CreateFacilityBlock): Promise<unknown> {
+    return this.request("/api/v1/facility-blocks", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  listVotes(): Promise<VoteItem[]> {
+    return this.request("/api/v1/votes");
+  }
+
+  castVote(voteId: string, optionId: string): Promise<unknown> {
+    return this.request(`/api/v1/votes/${encodeURIComponent(voteId)}/ballots`, {
+      method: "POST",
+      body: JSON.stringify({ optionId }),
+    });
+  }
+}
