@@ -10,6 +10,7 @@ export interface CommonAreaItem {
   name: string;
   description: string;
   capacity: number | null;
+  requireApproval: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -19,6 +20,7 @@ export interface CreateCommonArea {
   name: string;
   description: string;
   capacity: number | null;
+  requireApproval: boolean;
 }
 
 export interface UpdateCommonArea extends CreateCommonArea {
