@@ -33,18 +33,25 @@ The API requires a configured exact `PORTAL_WEB_ORIGIN`; it does not use wildcar
 
 ## Automated security tests
 
-The API CI pipeline starts a disposable PostgreSQL 16 service and runs
-`tests/postgres-rls.sql`. The test uses synthetic tenant A/B records and a
-non-owner runtime role to verify that missing tenant context returns no rows,
-tenant A cannot read tenant B data, membership reads are self-scoped,
-transaction-local tenant context does not leak after commit, and cross-tenant
-inserts are rejected by RLS. This is a focused database-policy test, not a
-substitute for end-to-end Cognito/API tests or the full release security matrix.
+The API CI pipeline starts a disposable PostgreSQL 16 service and runs two
+database suites:
+
+- `tests/postgres-rls.sql` checks isolated RLS behavior, including missing
+  tenant context, cross-tenant reads/inserts, self-scoped membership reads,
+  and transaction-local context cleanup.
+- `tests/postgres-schema-integration.sql` applies migrations 001–006 in order,
+  checks runtime-role grants, validates announcement publication constraints,
+  and exercises the actual migration-created RLS policies against synthetic
+  tenants A and B.
+
+These database tests do not replace end-to-end Cognito/API tests or the full
+release security matrix.
 
 Run locally against a disposable PostgreSQL database:
 
 ```bash
 PGPASSWORD=postgres psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-rls.sql
+PGPASSWORD=postgres psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-schema-integration.sql
 ```
 
 ## Build and run
