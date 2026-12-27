@@ -192,6 +192,80 @@ api.MapPost("/cases", async (
         new { id, reference, title = request.Title.Trim(), status = "open" });
 });
 
+api.MapPost("/cases/{caseId:guid}/status", async (
+    Guid caseId,
+    UpdateCaseStatusRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    var allowedStatuses = new HashSet<string>(StringComparer.Ordinal)
+        { "open", "in_progress", "resolved", "closed" };
+    if (!allowedStatuses.Contains(request.Status))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["status"] = ["Status must be open, in_progress, resolved, or closed."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    string? previousStatus;
+    await using (var read = new NpgsqlCommand("""
+        SELECT status FROM portal_cases
+        WHERE tenant_id = @tenant_id AND id = @case_id
+        FOR UPDATE
+        """, connection, transaction))
+    {
+        read.Parameters.AddWithValue("tenant_id", tenantId);
+        read.Parameters.AddWithValue("case_id", caseId);
+        previousStatus = (string?)await read.ExecuteScalarAsync(ct);
+    }
+    if (previousStatus is null) return Results.NotFound();
+    if (previousStatus == request.Status) return Results.Conflict();
+
+    var canTransition = previousStatus switch
+    {
+        "open" => request.Status is "in_progress" or "resolved",
+        "in_progress" => request.Status is "open" or "resolved",
+        "resolved" => request.Status is "open" or "closed",
+        _ => false
+    };
+    if (!canTransition)
+        return Results.Conflict(new { message = "The requested case status transition is not allowed." });
+
+    await using (var update = new NpgsqlCommand("""
+        UPDATE portal_cases SET status = @status
+        WHERE tenant_id = @tenant_id AND id = @case_id
+        """, connection, transaction))
+    {
+        update.Parameters.AddWithValue("status", request.Status);
+        update.Parameters.AddWithValue("tenant_id", tenantId);
+        update.Parameters.AddWithValue("case_id", caseId);
+        await update.ExecuteNonQueryAsync(ct);
+    }
+    await using (var audit = new NpgsqlCommand("""
+        INSERT INTO portal_case_status_history
+            (tenant_id, case_id, previous_status, new_status, changed_by_sub)
+        VALUES (@tenant_id, @case_id, @previous_status, @new_status, @subject)
+        """, connection, transaction))
+    {
+        audit.Parameters.AddWithValue("tenant_id", tenantId);
+        audit.Parameters.AddWithValue("case_id", caseId);
+        audit.Parameters.AddWithValue("previous_status", previousStatus);
+        audit.Parameters.AddWithValue("new_status", request.Status);
+        audit.Parameters.AddWithValue("subject", subject);
+        await audit.ExecuteNonQueryAsync(ct);
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(new { id = caseId, previousStatus, status = request.Status });
+});
+
 api.MapGet("/announcements", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -835,6 +909,7 @@ static async Task<string?> ResolveMembership(
 
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
 record CreateCaseRequest(string Title);
+record UpdateCaseStatusRequest(string Status);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
 record AnnouncementResponse(Guid Id, string Title, string Body, DateTimeOffset PublishedAt);
 
