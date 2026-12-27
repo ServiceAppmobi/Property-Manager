@@ -9,7 +9,7 @@ The Portal API exposes operational writes only for Portal-owned domains:
 - facility availability/time blocks;
 - reservations, including creation, approval, rejection and cancellation.
 
-Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. The Portal API does not expose write routes for those CRM-owned domains.
+Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. Existing case, announcement, proposal and voting API routes remain in the API for compatibility; their data ownership and any future CRM integration must be handled without removing these contracts.
 
 Dataverse/API integration is deferred. This API does not currently read live CRM data. Do not treat local Portal membership records or sample data as CRM authority.
 
@@ -29,7 +29,7 @@ Dataverse/API integration is deferred. This API does not currently read live CRM
 - `POST /api/v1/facility-blocks` — create a closure for an active common area (manager, board or security role).
 - `DELETE /api/v1/facility-blocks/{blockId}` — remove a scheduled closure (manager, board or security role).
 
-There are intentionally no Portal API write routes for CRM-owned cases, announcements, proposals, votes, residents or documents. The Portal UI must not send business writes for those domains.
+Existing case, announcement, proposal and voting API routes and client contracts are retained. Do not remove or rename these endpoints without an explicit request. CRM data synchronization remains a separate integration concern; resident documents continue to be handled in CRM.
 
 ## Authorization and tenant isolation
 
@@ -58,7 +58,7 @@ Apply in order with the dedicated migration/owner identity, never the runtime ap
 10. `db/migrations/009_case_status_history.sql`
 11. `db/migrations/010_common_areas.sql`
 
-Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API no longer exposes their case/announcement/proposal/voting workflows; do not use those tables as CRM substitutes. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates.
+Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API retains the existing case/announcement/proposal/voting route contracts. The legacy tables and data must not be dropped or repurposed without a reviewed migration decision. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates.
 
 ## Automated security tests
 
