@@ -776,6 +776,47 @@ api.MapPost("/bookings/{bookingId:guid}/status", async (
     return Results.Ok(new { id = bookingId, status = request.Status });
 });
 
+api.MapGet("/bookings/{bookingId:guid}/history", async (
+    Guid bookingId,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is null) return Results.Forbid();
+
+    var canReadAll = role is "manager" or "board" or "security";
+    await using var command = new NpgsqlCommand("""
+        SELECT h.previous_status, h.new_status, h.changed_by_sub, h.changed_at
+        FROM portal_booking_status_history h
+        JOIN portal_bookings b
+          ON b.tenant_id = h.tenant_id AND b.id = h.booking_id
+        WHERE h.tenant_id = @tenant_id AND h.booking_id = @booking_id
+          AND (@can_read_all = TRUE OR b.resident_sub = @subject)
+        ORDER BY h.changed_at ASC, h.id ASC
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("booking_id", bookingId);
+    command.Parameters.AddWithValue("can_read_all", canReadAll);
+    command.Parameters.AddWithValue("subject", subject);
+    var history = new List<BookingStatusHistoryResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            history.Add(new BookingStatusHistoryResponse(
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.GetString(1), reader.GetString(2),
+                reader.GetFieldValue<DateTimeOffset>(3)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(history);
+});
+
 api.MapGet("/votes", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -1215,3 +1256,5 @@ record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTime
 record UpdateBookingStatusRequest(string Status);
 record CreateFacilityBlockRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
 record FacilityBlockResponse(Guid Id, string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
+
+record BookingStatusHistoryResponse(string? PreviousStatus, string NewStatus, string ChangedBySub, DateTimeOffset ChangedAt);
