@@ -5,7 +5,7 @@ on:
       - "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz"
       - "Serviceapp+Nowoczesna+Strona+Www.tar.gz"
       - ".github/workflows/recover-source.yml"
-    branches: [main]
+    branches: [main, portal-mvp-infra]
   workflow_dispatch:
 permissions:
   contents: read
