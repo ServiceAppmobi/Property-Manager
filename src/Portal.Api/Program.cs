@@ -121,7 +121,7 @@ api.MapPost("/cases", async (
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
     var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
-    if (role is not ("manager" or "board")) return Results.Forbid();
+    if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
     var id = Guid.NewGuid();
     var reference = $"CASE-{DateTime.UtcNow:yyyyMMdd}-{id.ToString("N")[..8].ToUpperInvariant()}";
@@ -242,6 +242,213 @@ api.MapPost("/proposals", async (
         new { id, title = request.Title.Trim(), status = "submitted" });
 });
 
+
+api.MapGet("/bookings", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        SELECT id, facility_key, resident_sub, starts_at, ends_at, status, party_size
+        FROM portal_bookings
+        WHERE tenant_id = @tenant_id
+          AND (resident_sub = @subject OR @can_manage = TRUE)
+        ORDER BY starts_at DESC
+        LIMIT 300
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("subject", subject);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    command.Parameters.AddWithValue("can_manage", role is "manager" or "board" or "security");
+    var bookings = new List<BookingResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            bookings.Add(new BookingResponse(reader.GetGuid(0), reader.GetString(1),
+                reader.GetString(2), reader.GetFieldValue<DateTimeOffset>(3),
+                reader.GetFieldValue<DateTimeOffset>(4), reader.GetString(5), reader.GetInt32(6)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(bookings);
+});
+
+api.MapPost("/bookings", async (
+    CreateBookingRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.FacilityKey) || request.FacilityKey.Length > 80 ||
+        request.StartsAt >= request.EndsAt || request.EndsAt <= DateTimeOffset.UtcNow ||
+        (request.EndsAt - request.StartsAt) > TimeSpan.FromHours(4) ||
+        request.PartySize is < 1 or > 100)
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["booking"] = ["Facility, future time range (maximum four hours), and party size (1–100) are required."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is null) return Results.Forbid();
+    if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
+
+    await using (var lockCommand = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))", connection, transaction))
+    {
+        lockCommand.Parameters.AddWithValue("lock_key", $"{tenantId}:{request.FacilityKey}");
+        await lockCommand.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var conflictCommand = new NpgsqlCommand("""
+        SELECT EXISTS (
+          SELECT 1 FROM portal_bookings
+          WHERE tenant_id = @tenant_id AND facility_key = @facility
+            AND status IN ('pending','approved')
+            AND starts_at < @ends_at AND ends_at > @starts_at
+        ) OR EXISTS (
+          SELECT 1 FROM portal_facility_blocks
+          WHERE tenant_id = @tenant_id AND facility_key = @facility
+            AND starts_at < @ends_at AND ends_at > @starts_at
+        )
+        """, connection, transaction))
+    {
+        conflictCommand.Parameters.AddWithValue("tenant_id", tenantId);
+        conflictCommand.Parameters.AddWithValue("facility", request.FacilityKey.Trim());
+        conflictCommand.Parameters.AddWithValue("starts_at", request.StartsAt);
+        conflictCommand.Parameters.AddWithValue("ends_at", request.EndsAt);
+        if ((bool)(await conflictCommand.ExecuteScalarAsync(ct) ?? true))
+            return Results.Conflict(new { error = "The facility is unavailable for the selected time." });
+    }
+
+    var id = Guid.NewGuid();
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_bookings
+          (id, tenant_id, facility_key, resident_sub, starts_at, ends_at, party_size)
+        VALUES (@id, @tenant_id, @facility, @subject, @starts_at, @ends_at, @party_size)
+        """, connection, transaction);
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("facility", request.FacilityKey.Trim());
+    command.Parameters.AddWithValue("subject", subject);
+    command.Parameters.AddWithValue("starts_at", request.StartsAt);
+    command.Parameters.AddWithValue("ends_at", request.EndsAt);
+    command.Parameters.AddWithValue("party_size", request.PartySize);
+    await command.ExecuteNonQueryAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/bookings/{id}", new
+    {
+        id, facilityKey = request.FacilityKey.Trim(), startsAt = request.StartsAt,
+        endsAt = request.EndsAt, status = "pending"
+    });
+});
+
+api.MapGet("/votes", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        SELECT v.id, v.title, v.description, v.status, v.starts_at, v.ends_at,
+               o.id, o.label, o.sort_order
+        FROM portal_votes v
+        LEFT JOIN portal_vote_options o
+          ON o.tenant_id = v.tenant_id AND o.vote_id = v.id
+        WHERE v.tenant_id = @tenant_id AND v.status IN ('open','published','closed')
+        ORDER BY v.starts_at DESC NULLS LAST, o.sort_order
+        LIMIT 1000
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    var votes = new Dictionary<Guid, VoteResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+        {
+            var id = reader.GetGuid(0);
+            if (!votes.TryGetValue(id, out var vote))
+            {
+                vote = new VoteResponse(id, reader.GetString(1), reader.GetString(2),
+                    reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
+                    reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
+                    new List<VoteOptionResponse>());
+                votes.Add(id, vote);
+            }
+            if (!reader.IsDBNull(6))
+                vote.Options.Add(new VoteOptionResponse(reader.GetGuid(6), reader.GetString(7), reader.GetInt32(8)));
+        }
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(votes.Values);
+});
+
+api.MapPost("/votes/{voteId:guid}/ballots", async (
+    Guid voteId,
+    CastVoteRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+
+    await using var check = new NpgsqlCommand("""
+        SELECT EXISTS (
+          SELECT 1 FROM portal_votes v
+          JOIN portal_vote_options o ON o.tenant_id = v.tenant_id AND o.vote_id = v.id
+          WHERE v.id = @vote_id AND v.tenant_id = @tenant_id
+            AND o.id = @option_id AND v.status = 'open'
+            AND (v.starts_at IS NULL OR v.starts_at <= now())
+            AND (v.ends_at IS NULL OR v.ends_at > now())
+        )
+        """, connection, transaction);
+    check.Parameters.AddWithValue("vote_id", voteId);
+    check.Parameters.AddWithValue("tenant_id", tenantId);
+    check.Parameters.AddWithValue("option_id", request.OptionId);
+    if (!((bool)(await check.ExecuteScalarAsync(ct) ?? false)))
+        return Results.BadRequest(new { error = "The vote is not open or the selected option is invalid." });
+
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_vote_ballots (id, tenant_id, vote_id, option_id, voter_sub)
+        VALUES (@id, @tenant_id, @vote_id, @option_id, @subject)
+        ON CONFLICT (tenant_id, vote_id, voter_sub) DO NOTHING
+        """, connection, transaction);
+    var ballotId = Guid.NewGuid();
+    command.Parameters.AddWithValue("id", ballotId);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("vote_id", voteId);
+    command.Parameters.AddWithValue("option_id", request.OptionId);
+    command.Parameters.AddWithValue("subject", subject);
+    var inserted = await command.ExecuteNonQueryAsync(ct);
+    if (inserted == 0) return Results.Conflict(new { error = "A ballot has already been submitted for this vote." });
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/votes/{voteId}/ballots", new { submitted = true });
+});
+
 app.Run();
 
 static string RequiredEnvironment(string name) =>
@@ -302,3 +509,9 @@ record AnnouncementResponse(Guid Id, string Title, string Body, DateTimeOffset P
 
 record CreateProposalRequest(string Title, string? Description);
 record ProposalResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset CreatedAt);
+
+record CreateBookingRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, int PartySize);
+record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, int PartySize);
+record VoteOptionResponse(Guid Id, string Label, int SortOrder);
+record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, List<VoteOptionResponse> Options);
+record CastVoteRequest(Guid OptionId);
