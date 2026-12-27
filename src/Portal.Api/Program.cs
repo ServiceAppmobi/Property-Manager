@@ -469,15 +469,37 @@ api.MapGet("/votes", async (
 
     await using var command = new NpgsqlCommand("""
         SELECT v.id, v.title, v.description, v.status, v.starts_at, v.ends_at,
-               o.id, o.label, o.sort_order
+               o.id, o.label, o.sort_order,
+               COALESCE(ballot_counts.vote_count, 0) AS vote_count,
+               EXISTS (
+                 SELECT 1 FROM portal_vote_ballots mine
+                 WHERE mine.tenant_id = v.tenant_id
+                   AND mine.vote_id = v.id
+                   AND mine.voter_sub = @subject
+               ) AS has_voted,
+               EXISTS (
+                 SELECT 1 FROM portal_vote_ballots selected_ballot
+                 WHERE selected_ballot.tenant_id = v.tenant_id
+                   AND selected_ballot.vote_id = v.id
+                   AND selected_ballot.option_id = o.id
+                   AND selected_ballot.voter_sub = @subject
+               ) AS is_my_option
         FROM portal_votes v
         LEFT JOIN portal_vote_options o
           ON o.tenant_id = v.tenant_id AND o.vote_id = v.id
+        LEFT JOIN LATERAL (
+          SELECT count(*)::integer AS vote_count
+          FROM portal_vote_ballots b
+          WHERE b.tenant_id = v.tenant_id
+            AND b.vote_id = v.id
+            AND b.option_id = o.id
+        ) ballot_counts ON TRUE
         WHERE v.tenant_id = @tenant_id AND v.status IN ('open','published','closed')
         ORDER BY v.starts_at DESC NULLS LAST, o.sort_order
         LIMIT 1000
         """, connection, transaction);
     command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("subject", subject);
     var votes = new Dictionary<Guid, VoteResponse>();
     await using (var reader = await command.ExecuteReaderAsync(ct))
     {
@@ -490,11 +512,11 @@ api.MapGet("/votes", async (
                     reader.GetString(3),
                     reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
                     reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5),
-                    new List<VoteOptionResponse>());
+                    reader.GetBoolean(10), new List<VoteOptionResponse>());
                 votes.Add(id, vote);
             }
             if (!reader.IsDBNull(6))
-                vote.Options.Add(new VoteOptionResponse(reader.GetGuid(6), reader.GetString(7), reader.GetInt32(8)));
+                vote.Options.Add(new VoteOptionResponse(reader.GetGuid(6), reader.GetString(7), reader.GetInt32(8), reader.GetInt32(9), reader.GetBoolean(11)));
         }
     }
     await transaction.CommitAsync(ct);
@@ -819,7 +841,8 @@ record CreateBookingRequest(string FacilityKey, DateTimeOffset StartsAt, DateTim
 record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, int PartySize);
 record UpdateBookingStatusRequest(string Status);
 record VoteOptionResponse(Guid Id, string Label, int SortOrder);
-record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, List<VoteOptionResponse> Options);
+record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool HasVoted, List<VoteOptionResponse> Options);
+record VoteOptionResponse(Guid Id, string Label, int SortOrder, int VoteCount, bool IsMyOption);
 record CastVoteRequest(Guid OptionId);
 record CreateVoteRequest(string Title, string? Description, string[] Options, DateTimeOffset? EndsAt);
 
