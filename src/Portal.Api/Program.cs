@@ -115,6 +115,72 @@ app.MapGet("/api/v1/memberships", async (
 }).RequireAuthorization();
 
 
+api.MapGet("/tenant-settings", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+    await using var command = new NpgsqlCommand(
+        "SELECT id, name, country_code, time_zone FROM portal_tenants WHERE id = @tenant_id",
+        connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    await using var reader = await command.ExecuteReaderAsync(ct);
+    if (!await reader.ReadAsync(ct)) return Results.NotFound();
+    var settings = new TenantSettingsResponse(reader.GetGuid(0), reader.GetString(1),
+        reader.GetString(2).Trim(), reader.IsDBNull(3) ? null : reader.GetString(3));
+    await reader.CloseAsync();
+    await transaction.CommitAsync(ct);
+    return Results.Ok(settings);
+});
+
+api.MapPut("/tenant-settings/time-zone", async (
+    UpdateTenantTimeZoneRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.TimeZone) || request.TimeZone.Length > 100)
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["timeZone"] = ["A valid IANA time-zone identifier is required."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role != "manager") return Results.Forbid();
+
+    await using (var validate = new NpgsqlCommand(
+        "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = @time_zone)",
+        connection, transaction))
+    {
+        validate.Parameters.AddWithValue("time_zone", request.TimeZone.Trim());
+        if (!((bool)(await validate.ExecuteScalarAsync(ct) ?? false)))
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["timeZone"] = ["Unknown IANA time-zone identifier."]
+            });
+    }
+    await using var update = new NpgsqlCommand("""
+        UPDATE portal_tenants SET time_zone = @time_zone
+        WHERE id = @tenant_id
+        """, connection, transaction);
+    update.Parameters.AddWithValue("time_zone", request.TimeZone.Trim());
+    update.Parameters.AddWithValue("tenant_id", tenantId);
+    if (await update.ExecuteNonQueryAsync(ct) != 1) return Results.NotFound();
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+});
+
 api.MapGet("/cases", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -1236,6 +1302,8 @@ static async Task<string?> ResolveMembership(
 }
 
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
+record TenantSettingsResponse(Guid TenantId, string TenantName, string CountryCode, string? TimeZone);
+record UpdateTenantTimeZoneRequest(string TimeZone);
 record CreateCaseRequest(string Title);
 record UpdateCaseStatusRequest(string Status);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
