@@ -19,6 +19,10 @@ Run these tests against an isolated test stack and synthetic tenants A/B. Do not
 | Database RLS | Reused pooled connection after tenant A request | Tenant context cleared; no A context leaks to next request |
 | Database RLS | Runtime DB role attempts to disable/bypass RLS | Permission denied |
 | Authorization | Resident attempts manager-only action | 403 |
+| Case privacy | Resident requests case list | Only cases created by that resident are returned |
+| Case privacy | Accountant or security requests case list | Only cases created by that user are returned |
+| Case privacy | Manager or board requests case list | All cases in the active tenant are returned; no other tenant's cases |
+| Case privacy | Resident attempts to infer another resident's case by changing tenant header | Membership and tenant RLS still apply; no cross-tenant case data |
 | Authorization | Read-only auditor attempts write | 403 and DB permission denied |
 | Proposals | Resident submits proposal to own tenant | Created; visible only to members of that tenant |
 | Proposals | User submits proposal while selecting a tenant without membership | 403; no row inserted |
