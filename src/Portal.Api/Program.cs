@@ -208,7 +208,7 @@ api.MapGet("/announcements", async (
     await using var command = new NpgsqlCommand("""
         SELECT id, title, body, published_at
         FROM portal_announcements
-        WHERE tenant_id = @tenant_id AND is_published = TRUE
+        WHERE tenant_id = @tenant_id AND is_published = TRUE AND published_at IS NOT NULL
         ORDER BY published_at DESC
         LIMIT 100
         """, connection, transaction);
