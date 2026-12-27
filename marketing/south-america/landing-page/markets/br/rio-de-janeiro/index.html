@@ -1,21 +1,145 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1f3a"><title>Uma visão mais clara para administradoras e gestores de imóveis em Rio de Janeiro | Portal Zarządcy</title>
-<meta name="description" content="Conheça o conceito do Portal Zarządcy para administradoras, síndicos profissionais e equipes de gestão em Rio de Janeiro. Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.">
-<meta property="og:type" content="website"><meta property="og:title" content="Uma visão mais clara para administradoras e gestores de imóveis em Rio de Janeiro | Portal Zarządcy"><meta property="og:description" content="Conheça o conceito do Portal Zarządcy para administradoras, síndicos profissionais e equipes de gestão em Rio de Janeiro. Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade."><meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="../../../styles.css">
-</head><body>
-<header class="wrap nav"><a class="brand" href="../../index.html"><span class="mark">P</span><span>Portal <span style="color:#1769e0">Zarządcy</span></span></a><nav class="navlinks"><a href="../index.html">← Brasil</a></nav></header>
-<main><section class="hero"><div class="wrap"><span class="eyebrow"><i class="dot"></i>Brasil · pt-BR</span>
-<h1>Uma visão mais clara para administradoras e gestores de imóveis em Rio de Janeiro.</h1>
-<p class="lead">Conheça o conceito do Portal Zarządcy para administradoras, síndicos profissionais e equipes de gestão em Rio de Janeiro. Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.</p>
-<div class="actions"><a class="btn primary" href="#concept">Conheça o conceito</a><a class="btn secondary" href="#cities">Ver cidades</a></div>
-<p class="note">Administradoras de condomínios, síndicos profissionais e equipes de gestão imobiliária.</p></div></section>
-<section class="section" id="concept"><div class="wrap"><div class="section-head"><span class="eyebrow">Portal Zarządcy</span><h2>Uma visão mais clara da gestão imobiliária em Rio de Janeiro.</h2><p>Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.</p></div><div class="grid3"><article class="feature"><h3>Visão organizada</h3><p>Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.</p></article><article class="feature"><h3>Áreas do edifício</h3><p>Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.</p></article><article class="feature"><h3>Informação acessível</h3><p>Uma proposta de interface para organizar áreas administrativas, edifícios, solicitações, reservas e informação da comunidade.</p></article></div></div></section>
-<section class="section soft" id="cities"><div class="wrap"><div class="section-head"><span class="eyebrow">Brasil</span><h2>Cidades Brasil</h2><p>Páginas locais preparadas para pesquisa e validação.</p></div><ul><li><a href="./sao-paulo/index.html">São Paulo</a></li><li><a href="./rio-de-janeiro/index.html">Rio de Janeiro</a></li><li><a href="./brasilia/index.html">Brasília</a></li><li><a href="./belo-horizonte/index.html">Belo Horizonte</a></li></ul></div></section>
-<section class="section"><div class="wrap"><div class="truth"><div class="feature-icon" style="flex:none;margin:0">i</div><div><strong>Transparência sobre o estado do produto</strong><p>O Portal Zarządcy está atualmente representado por um protótipo de interface front-end. Esta página não confirma backend operacional, integrações, pagamentos ou automações disponíveis.</p></div></div></div></section>
-<section class="section" id="faq"><div class="wrap"><div class="section-head"><h2>FAQ</h2></div><div class="faq"><details open><summary>O Portal já está disponível?</summary><p>O Portal já está disponível para contratação? Não. Esta página apresenta o conceito e o protótipo visual. A disponibilidade operacional e as condições comerciais ainda precisam ser validadas.</p></details></div></div></section></main>
-<footer><div class="wrap foot"><span>© Hexagon DSD Ltd. Portal Zarządcy.</span><span>Brasil · pt-BR</span></div><p class="disclaimer">O Portal Zarządcy está atualmente representado por um protótipo de interface front-end. Esta página não confirma backend operacional, integrações, pagamentos ou automações disponíveis.</p></footer>
-</body></html>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1f3a">
+  <title>Gestão de condomínios no Rio de Janeiro | Conceito Portal Zarządcy</title>
+  <meta name="description" content="Conheça o conceito do Portal Zarządcy para administradoras de condomínios e síndicos profissionais no Rio de Janeiro. Uma proposta visual para reunir informação, edifícios, áreas comuns e reservas.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Uma gestão de condomínios mais organizada no Rio de Janeiro">
+  <meta property="og:description" content="Explore o conceito do Portal Zarządcy para administradoras e profissionais de gestão condominial no Rio de Janeiro.">
+  <meta name="twitter:card" content="summary">
+  <link rel="stylesheet" href="../../../styles.css">
+  <style>
+    .city-hero{padding:82px 0 76px}.city-hero .hero-grid{grid-template-columns:1.08fr .92fr}
+    .hero-points{display:flex;flex-wrap:wrap;gap:10px 18px;margin:24px 0 28px;color:#425873;font-size:12px;font-weight:700}
+    .hero-points span:before{content:"✓";color:#1769e0;font-weight:900;margin-right:7px}
+    .visual-label{font-size:10px;color:#718198;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+    .mock-title{font-size:17px;font-weight:850;color:#0b1f3a;margin:15px 0 4px}
+    .mock-sub{font-size:11px;color:#718198;margin-bottom:14px}
+    .mock-tile{padding:13px;border:1px solid #e6edf6;border-radius:12px;background:#fbfdff}
+    .mock-tile b{display:block;color:#0b1f3a;font-size:13px}.mock-tile small{color:#718198;font-size:10px}
+    .local-band{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}
+    .local-card{border:1px solid var(--line);border-radius:16px;padding:22px;background:#fff}
+    .local-card h3{margin:0 0 9px;color:var(--navy);font-size:16px}
+    .local-card p{margin:0;color:var(--muted);font-size:13px}
+    .audience{display:flex;flex-wrap:wrap;gap:9px;justify-content:center}
+    .audience span{border:1px solid var(--line);background:#fff;border-radius:99px;padding:9px 13px;font-size:12px;font-weight:750;color:#29425f}
+    .city-links{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+    .city-links a{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 13px;text-decoration:none;font-size:12px;font-weight:750;color:#1769e0}
+    .faq details{padding:19px 0}
+    @media(max-width:850px){.city-hero{padding:56px 0}.city-hero .hero-grid{grid-template-columns:1fr}.local-band{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="brand" href="../../index.html" aria-label="Portal Zarządcy — início"><span class="mark">P</span><span>Portal <span style="color:#1769e0">Zarządcy</span></span></a>
+  <nav class="navlinks" aria-label="Navegação principal"><a href="../index.html">Brasil</a><a href="#conceito">O conceito</a><a href="#modulos">Áreas do portal</a><a href="#faq">FAQ</a></nav>
+</header>
+
+<main>
+  <section class="hero city-hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow"><i class="dot"></i> Brasil · Rio de Janeiro</span>
+        <h1>Mais clareza para a gestão de condomínios no Rio de Janeiro.</h1>
+        <p class="lead">Uma proposta de portal para ajudar administradoras, síndicos profissionais e equipes condominiais a visualizar, num só ambiente, as principais áreas da gestão de edifícios e comunidades.</p>
+        <div class="hero-points"><span>Visão organizada</span><span>Áreas comuns</span><span>Reservas e calendário</span></div>
+        <div class="actions"><a class="btn primary" href="#conceito">Explore o conceito</a><a class="btn secondary" href="#modulos">Conheça as áreas</a></div>
+        <p class="note">Uma apresentação do conceito do produto — não uma oferta de serviço operacional.</p>
+      </div>
+      <div class="mock" aria-label="Ilustração conceitual de um painel do portal">
+        <div class="mock-top"><span>PORTAL ZARZĄDCY · VISÃO CONCEITUAL</span><span class="mock-pill">DEMONSTRAÇÃO</span></div>
+        <div class="visual-label">Ambiente de gestão</div>
+        <div class="mock-title">Visão do condomínio</div>
+        <div class="mock-sub">Exemplo ilustrativo de organização das informações</div>
+        <div class="mock-kpis">
+          <div class="kpi"><b>01</b><span>Edifícios</span></div>
+          <div class="kpi"><b>02</b><span>Áreas comuns</span></div>
+          <div class="kpi"><b>03</b><span>Agenda</span></div>
+        </div>
+        <div class="mock-row"><span class="mock-icon">⌂</span><span>Edifícios e unidades<small>Estrutura de informação</small></span><span class="mock-status">Conceito</span></div>
+        <div class="mock-row"><span class="mock-icon">▦</span><span>Espaços compartilhados<small>Áreas comuns e reservas</small></span><span class="mock-status">Conceito</span></div>
+        <div class="mock-row"><span class="mock-icon">◷</span><span>Calendário<small>Disponibilidade e agendamentos</small></span><span class="mock-status">Conceito</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="conceito">
+    <div class="wrap">
+      <div class="section-head"><span class="eyebrow">O desafio da gestão</span><h2>Informações dispersas tornam a rotina mais difícil.</h2><p>Administrar edifícios e comunidades envolve diferentes pessoas, espaços, solicitações e compromissos. O conceito do Portal Zarządcy propõe uma experiência digital mais clara para visualizar essas áreas.</p></div>
+      <div class="local-band">
+        <article class="local-card"><h3>Uma visão por condomínio</h3><p>Uma estrutura pensada para apresentar edifícios, unidades e informações relevantes de forma organizada, facilitando a consulta pela equipe responsável.</p></article>
+        <article class="local-card"><h3>Espaços e compromissos visíveis</h3><p>Uma área dedicada ao conceito de gestão de espaços comuns, disponibilidade, calendário e reservas — temas importantes na rotina condominial.</p></article>
+        <article class="local-card"><h3>Mais contexto para a equipe</h3><p>Uma proposta de navegação que aproxima informações relacionadas e ajuda a entender o contexto de cada condomínio.</p></article>
+        <article class="local-card"><h3>Experiência digital consistente</h3><p>Uma interface concebida para ser clara em diferentes tamanhos de tela e apoiar uma experiência coerente entre as áreas do portal.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section soft" id="modulos">
+    <div class="wrap">
+      <div class="section-head"><span class="eyebrow">Áreas representadas no protótipo</span><h2>Um portal pensado em torno da operação condominial.</h2><p>As áreas abaixo descrevem o escopo visual e funcional proposto para o produto. Não significam que serviços de backend estejam disponíveis neste momento.</p></div>
+      <div class="modules">
+        <div class="module"><span>01</span>Visão geral e painel</div>
+        <div class="module"><span>02</span>Condomínios e edifícios</div>
+        <div class="module"><span>03</span>Áreas comuns</div>
+        <div class="module"><span>04</span>Disponibilidade e reservas</div>
+        <div class="module"><span>05</span>Calendários e agendamentos</div>
+        <div class="module"><span>06</span>Solicitações e acompanhamento</div>
+        <div class="module"><span>07</span>Comunicação e avisos</div>
+        <div class="module"><span>08</span>Visão da equipe de gestão</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head"><span class="eyebrow">Para quem estamos desenhando</span><h2>Uma proposta para profissionais de gestão imobiliária.</h2><p>O conceito é direcionado a diferentes perfis envolvidos na administração de condomínios e edifícios.</p></div>
+      <div class="audience"><span>Administradoras de condomínios</span><span>Síndicos profissionais</span><span>Gestores de edifícios</span><span>Equipes administrativas</span></div>
+    </div>
+  </section>
+
+  <section class="section soft">
+    <div class="wrap">
+      <div class="section-head"><span class="eyebrow">Como avaliar o conceito</span><h2>Da apresentação à validação do produto.</h2><p>Uma forma simples de entender o que está sendo apresentado nesta fase.</p></div>
+      <div class="steps">
+        <article class="step"><span class="step-num">ETAPA 01</span><h3>Conheça a proposta</h3><p>Explore a organização visual e as áreas previstas para apoiar a gestão condominial.</p></article>
+        <article class="step"><span class="step-num">ETAPA 02</span><h3>Avalie as necessidades</h3><p>Considere como edifícios, espaços comuns, reservas e calendários se relacionam na rotina da sua equipe.</p></article>
+        <article class="step"><span class="step-num">ETAPA 03</span><h3>Acompanhe a evolução</h3><p>As condições de disponibilidade, funcionalidades operacionais e oferta comercial serão comunicadas após validação.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="section-head"><span class="eyebrow">Perguntas frequentes</span><h2>O que é importante saber nesta fase?</h2></div>
+      <div class="faq">
+        <details open><summary>O Portal Zarządcy já está disponível para contratação?</summary><p>Não. Esta página apresenta o conceito e um protótipo de interface front-end. A disponibilidade operacional e as condições comerciais ainda não foram anunciadas.</p></details>
+        <details><summary>As funcionalidades apresentadas já estão operacionais?</summary><p>Não devem ser interpretadas como funcionalidades em produção. As áreas descritas representam o escopo e a experiência visual propostos; backend, integrações e operações reais ainda não estão confirmados.</p></details>
+        <details><summary>O portal foi pensado para administradoras no Rio de Janeiro?</summary><p>Esta página apresenta a proposta para profissionais e empresas de gestão condominial no Rio de Janeiro. O conteúdo local é informativo e não implica que já exista uma operação comercial local.</p></details>
+        <details><summary>Como serão definidos preços e condições?</summary><p>Preços, planos, moeda, impostos e condições locais serão definidos e divulgados somente depois da validação do produto e do mercado.</p></details>
+        <details><summary>Como posso interpretar esta demonstração?</summary><p>Como uma apresentação do conceito de produto e da organização prevista para suas áreas. Os elementos visuais não representam dados reais de condomínios nem uma conta operacional.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap final-grid"><div><h2>Uma nova perspectiva para a gestão condominial.</h2><p>Conheça a proposta do Portal Zarządcy e acompanhe a evolução do conceito.</p></div><a class="btn secondary" href="#conceito">Voltar ao conceito</a></div>
+  </section>
+
+  <section class="section" aria-label="Outras cidades do Brasil">
+    <div class="wrap"><div class="section-head"><span class="eyebrow">Brasil</span><h2>Explore outras páginas locais</h2><p>Outras cidades previstas na estrutura inicial do projeto.</p></div>
+      <div class="city-links"><a href="../sao-paulo/index.html">São Paulo</a><a href="../brasilia/index.html">Brasília</a><a href="../belo-horizonte/index.html">Belo Horizonte</a></div>
+    </div>
+  </section>
+
+  <section class="section soft">
+    <div class="wrap"><div class="truth"><div class="feature-icon" style="flex:none;margin:0">i</div><div><strong>Transparência sobre o estado do produto</strong><p>O Portal Zarządcy está atualmente representado por um protótipo de interface front-end. Esta página não confirma backend operacional, banco de dados, integrações, pagamentos, automações ou serviços disponíveis para contratação.</p></div></div></div>
+  </section>
+</main>
+
+<footer><div class="wrap foot"><span>© Hexagon DSD Ltd. · Portal Zarządcy</span><span>Brasil · Rio de Janeiro · pt-BR</span><a href="../index.html">Voltar à página Brasil</a></div><p class="disclaimer">Apresentação conceitual. Não constitui oferta comercial nem confirmação de disponibilidade operacional do produto.</p></footer>
+</body>
+</html>
