@@ -108,7 +108,7 @@ export default function PortalGate() {
         const current=commonAreas.find(x=>x.id===commonAreaId);
         await client.updateCommonArea(commonAreaId,{...payload,isActive:current?.isActive??true});
       }else await client.createCommonArea(payload);
-      setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");
+      setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");setCommonAreaRequireApproval(true);
       await loadModules(selected,identity);
     }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zapisać części wspólnej.");}
   }
@@ -177,7 +177,7 @@ export default function PortalGate() {
                 {(selected.role==="manager"||selected.role==="board")&&<div className="mt-2 flex flex-wrap gap-3">
                   <button type="button" onClick={()=>{setCommonAreaId(area.id);setCommonAreaName(area.name);setCommonAreaDescription(area.description);setCommonAreaCapacity(area.capacity===null?"":String(area.capacity));setCommonAreaRequireApproval(area.requireApproval);}} className="text-blue-700 underline">Edytuj</button>
                   <button type="button" onClick={()=>toggleCommonArea(area)} className="text-blue-700 underline">{area.isActive?"Dezaktywuj":"Aktywuj"}</button>
-                  {area.isActive&&<button type="button" onClick={()=>deactivateCommonArea(area.id)} className="text-red-700 underline">Archiwizuj</button>}
+                  
                 </div>}
               </article>)}
               {!commonAreas.length&&<p className="text-xs text-slate-400">Nie dodano jeszcze części wspólnych.</p>}
@@ -222,7 +222,7 @@ export default function PortalGate() {
               {!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}
             </div>
           </div>
-          <div className="mt-4 rounded-xl border p-3">
+          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<div className="mt-4 rounded-xl border p-3">
             <b className="text-sm">Rezerwacja części wspólnej</b>
             <form onSubmit={e=>{e.preventDefault();createBooking();}} className="mt-2 grid sm:grid-cols-2 gap-2">
               <select value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
@@ -231,8 +231,8 @@ export default function PortalGate() {
               <label className="text-xs">Do<input type="datetime-local" value={bookingEnds} onChange={e=>setBookingEnds(e.target.value)} required className="input mt-1"/></label>
               <button disabled={!bookingFacility.trim()||!bookingStarts||!bookingEnds||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50 sm:col-span-2">Utwórz rezerwację</button>
             </form>
-          </div>
-          {(selected.role==="manager"||selected.role==="security")&&<form onSubmit={e=>{e.preventDefault();createFacilityBlock();}} className="mt-4 border rounded-xl p-3 grid sm:grid-cols-2 gap-2">
+          </div>}
+          {(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&<form onSubmit={e=>{e.preventDefault();createFacilityBlock();}} className="mt-4 border rounded-xl p-3 grid sm:grid-cols-2 gap-2">
             <b className="text-sm sm:col-span-2">Zarządzanie dostępnością — blokada / zamknięcie</b>
             <select value={blockFacility} onChange={e=>setBlockFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
             <input value={blockReason} onChange={e=>setBlockReason(e.target.value)} maxLength={500} required className="input" placeholder="Powód blokady"/>
