@@ -47,12 +47,10 @@ Parameters:
   PrivateSubnetACidr:
     Type: String
     Default: 172.31.64.0/20
-    AllowedPattern: ^(10|172|192)\.
     Description: Non-overlapping private subnet CIDR in the existing VPC.
   PrivateSubnetBCidr:
     Type: String
     Default: 172.31.80.0/20
-    AllowedPattern: ^(10|172|192)\.
     Description: Non-overlapping private subnet CIDR in the existing VPC.
   AlbSecurityGroupId:
     Type: AWS::EC2::SecurityGroup::Id
