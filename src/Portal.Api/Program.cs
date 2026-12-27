@@ -591,6 +591,36 @@ api.MapPost("/facility-blocks", async (
     var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "security")) return Results.Forbid();
 
+    var facilityKey = request.FacilityKey.Trim();
+    // Serialize closure creation with booking creation for this tenant/facility.
+    await using (var lockCommand = new NpgsqlCommand(
+        "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))", connection, transaction))
+    {
+        lockCommand.Parameters.AddWithValue("lock_key", $"{tenantId}:{facilityKey}");
+        await lockCommand.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var conflictCommand = new NpgsqlCommand("""
+        SELECT EXISTS (
+          SELECT 1 FROM portal_bookings
+          WHERE tenant_id = @tenant_id AND facility_key = @facility
+            AND status IN ('pending','approved')
+            AND starts_at < @ends_at AND ends_at > @starts_at
+        ) OR EXISTS (
+          SELECT 1 FROM portal_facility_blocks
+          WHERE tenant_id = @tenant_id AND facility_key = @facility
+            AND starts_at < @ends_at AND ends_at > @starts_at
+        )
+        """, connection, transaction))
+    {
+        conflictCommand.Parameters.AddWithValue("tenant_id", tenantId);
+        conflictCommand.Parameters.AddWithValue("facility", facilityKey);
+        conflictCommand.Parameters.AddWithValue("starts_at", request.StartsAt);
+        conflictCommand.Parameters.AddWithValue("ends_at", request.EndsAt);
+        if ((bool)(await conflictCommand.ExecuteScalarAsync(ct) ?? true))
+            return Results.Conflict(new { error = "The facility already has a booking or closure in the selected time range." });
+    }
+
     var id = Guid.NewGuid();
     await using var command = new NpgsqlCommand("""
         INSERT INTO portal_facility_blocks
@@ -599,7 +629,7 @@ api.MapPost("/facility-blocks", async (
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
     command.Parameters.AddWithValue("tenant_id", tenantId);
-    command.Parameters.AddWithValue("facility", request.FacilityKey.Trim());
+    command.Parameters.AddWithValue("facility", facilityKey);
     command.Parameters.AddWithValue("starts_at", request.StartsAt);
     command.Parameters.AddWithValue("ends_at", request.EndsAt);
     command.Parameters.AddWithValue("reason", request.Reason.Trim());
