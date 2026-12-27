@@ -29,7 +29,7 @@ Dataverse/API integration is deferred. Resident documents remain managed in CRM 
 
 1. Booking and facility-block writes are not inherently out of scope; they are required Portal-owned capabilities. Their current implementation still needs a completeness/security audit.
 2. The current schema/API must be checked for common-area inventory/configuration, calendar views, reservation lifecycle, approval/cancellation rules, concurrency/overlap checks and audit history.
-3. Local case, announcement, proposal and voting writes conflict with CRM ownership and must not be exposed as Portal business workflows.
+3. Existing case, announcement, proposal and voting API routes, DTOs and frontend client contracts are compatibility surface and must remain intact. Their local prototype records are not authoritative CRM data; do not present them as live CRM workflows or introduce additional CRM write behavior while Dataverse integration is deferred.
 4. Local membership rows must not be used as proof of CRM business authorization. Portal-owned operations need an explicit, server-enforced access model.
 5. Do not copy CRM-owned business records into PostgreSQL as authoritative local workflows.
 6. Do not delete prototype tables or data without a reviewed migration and retention decision.
@@ -39,7 +39,7 @@ Dataverse/API integration is deferred. Resident documents remain managed in CRM 
 
 - Keep and complete Portal-owned common-area, facility, availability, calendar and reservation workflows.
 - Verify create/manage/approve/cancel behavior, role boundaries, overlap protection, concurrency and audit history.
-- Remove or isolate Portal write calls for CRM-owned cases, announcements, proposals and voting.
+- Preserve all existing CRM-related API routes and client contracts. Keep CRM-owned prototype data clearly separate from live CRM workflows; do not add new CRM integration or alter these contracts in this phase.
 - Keep CRM-owned sample/demo data clearly marked as non-live.
 - Prepare a future read-only CRM display contract without guessing CRM table or field names.
 
