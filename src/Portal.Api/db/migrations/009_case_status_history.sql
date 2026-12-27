@@ -20,4 +20,5 @@ CREATE POLICY case_status_history_tenant_boundary ON portal_case_status_history
 CREATE INDEX IF NOT EXISTS ix_portal_case_status_history_case_time
     ON portal_case_status_history (tenant_id, case_id, changed_at DESC);
 
+GRANT UPDATE ON portal_cases TO portal_app;
 GRANT SELECT, INSERT ON portal_case_status_history TO portal_app;
