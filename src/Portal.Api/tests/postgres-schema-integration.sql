@@ -82,6 +82,14 @@ BEGIN
   IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
     RAISE EXCEPTION 'Actual schema membership self-read policy failed';
   END IF;
+  INSERT INTO portal_votes (tenant_id, title, description, status, starts_at, created_by_sub)
+  VALUES ('10000000-0000-0000-0000-000000000001', 'Integration poll', 'Test', 'open', now(), 'integration-user-a');
+  INSERT INTO portal_vote_options (tenant_id, vote_id, label, sort_order)
+  SELECT tenant_id, id, 'Yes', 0 FROM portal_votes
+  WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND title = 'Integration poll';
+  IF (SELECT count(*) FROM portal_vote_options WHERE label = 'Yes') <> 1 THEN
+    RAISE EXCEPTION 'Runtime poll creation grants or tenant RLS failed';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM portal_bookings
     WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
