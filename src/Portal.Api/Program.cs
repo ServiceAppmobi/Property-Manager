@@ -425,7 +425,8 @@ api.MapPost("/bookings/{bookingId:guid}/status", async (
     if (role is null) return Results.Forbid();
 
     var canManage = role is "manager" or "board" or "security";
-    var canCancelOwn = role == "resident" || role is "manager" or "board";
+    var canCancelAny = role is "manager" or "board";
+    var canCancelOwn = role == "resident" || canCancelAny;
     if ((request.Status is "approved" or "rejected") && !canManage)
         return Results.Forbid();
     if (request.Status == "cancelled" && !canCancelOwn)
@@ -438,13 +439,13 @@ api.MapPost("/bookings/{bookingId:guid}/status", async (
           AND (
             (@status IN ('approved','rejected') AND status = 'pending')
             OR (@status = 'cancelled' AND status IN ('pending','approved')
-                AND (@can_manage = TRUE OR resident_sub = @subject))
+                AND (@can_cancel_any = TRUE OR resident_sub = @subject))
           )
         """, connection, transaction);
     command.Parameters.AddWithValue("status", request.Status);
     command.Parameters.AddWithValue("id", bookingId);
     command.Parameters.AddWithValue("tenant_id", tenantId);
-    command.Parameters.AddWithValue("can_manage", canManage);
+    command.Parameters.AddWithValue("can_cancel_any", canCancelAny);
     command.Parameters.AddWithValue("subject", subject);
     var changed = await command.ExecuteNonQueryAsync(ct);
     if (changed == 0)
