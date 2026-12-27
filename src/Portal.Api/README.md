@@ -27,6 +27,7 @@ Dataverse/API integration is deferred. This API does not currently read live CRM
 - `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
 - `GET /api/v1/facility-blocks` — list future facility closures/time blocks.
 - `POST /api/v1/facility-blocks` — create a closure for an active common area (manager, board or security role).
+- `DELETE /api/v1/facility-blocks/{blockId}` — remove a scheduled closure (manager, board or security role).
 
 There are intentionally no Portal API write routes for CRM-owned cases, announcements, proposals, votes, residents or documents. The Portal UI must not send business writes for those domains.
 
@@ -65,7 +66,7 @@ The API CI pipeline starts a disposable PostgreSQL 16 service and runs:
 - `tests/postgres-rls.sql` — tenant boundary behavior and transaction-local context cleanup.
 - `tests/postgres-schema-integration.sql` — applies migrations 001–009 and checks the migration-created policies against synthetic tenants A and B.
 
-The schema integration test applies migration 010 and verifies common-area tenant RLS, create/update/deactivate grants, and booking lifecycle update grants. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
+The schema integration test applies migration 010 and verifies common-area tenant RLS, create/update/deactivate grants, booking lifecycle update grants, and facility-block deletion grants. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
 
 ## Build and run
 
