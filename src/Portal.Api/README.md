@@ -9,6 +9,7 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `GET /health/ready` — database connectivity readiness.
 - `GET /api/v1/cases` — list the caller's own cases; manager and board roles can view all cases in the active tenant. Security and accountant roles do not receive other residents' case details.
 - `POST /api/v1/cases` — create a case (manager, board, or resident role).
+- `POST /api/v1/cases/{caseId}/status` — manager/board-only case status workflow (`open`, `in_progress`, `resolved`, `closed`) with a tenant-scoped audit record; closed cases are terminal.
 - `GET /api/v1/announcements` — list published tenant announcements.
 - `POST /api/v1/announcements` — create a tenant announcement (manager or board; optional immediate publication).
 - `GET /api/v1/proposals` — list tenant proposals.
@@ -41,7 +42,7 @@ database suites:
 - `tests/postgres-rls.sql` checks isolated RLS behavior, including missing
   tenant context, cross-tenant reads/inserts, self-scoped membership reads,
   and transaction-local context cleanup.
-- `tests/postgres-schema-integration.sql` applies migrations 001–008 in order,
+- `tests/postgres-schema-integration.sql` applies migrations 001–009 in order,
   checks runtime-role grants, validates announcement publication constraints,
   and exercises the actual migration-created RLS policies against synthetic
   tenants A and B.
@@ -80,8 +81,9 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 7. `db/migrations/006_announcement_publication_consistency.sql`
 8. `db/migrations/007_facility_overlap_indexes.sql`
 9. `db/migrations/008_vote_creation_grants.sql`
+10. `db/migrations/009_case_status_history.sql`
 
-Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. Migration 008 grants the runtime role insert-only access to polls and options; the API limits poll creation to manager and board roles. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
+Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. Migration 008 grants the runtime role insert-only access to polls and options; the API limits poll creation to manager and board roles. Migration 009 adds tenant-isolated case status history and the narrowly scoped database grants required by the API; only manager/board requests can invoke the status transition endpoint. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
 
 The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
