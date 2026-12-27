@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type BookingItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
+import { PortalApiClient, type BookingItem, type BookingStatusHistoryItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -19,6 +19,8 @@ export default function PortalGate() {
   const [calendarOffset,setCalendarOffset]=useState(0);
   const [commonAreas,setCommonAreas]=useState<CommonAreaItem[]>([]);
   const [bookings,setBookings]=useState<BookingItem[]>([]);
+  const [bookingHistory,setBookingHistory]=useState<Record<string,BookingStatusHistoryItem[]>>({});
+  const [historyOpen,setHistoryOpen]=useState<Record<string,boolean>>({});
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
   const [bookingFacility,setBookingFacility]=useState("");
   const [bookingStarts,setBookingStarts]=useState("");
@@ -145,6 +147,15 @@ export default function PortalGate() {
     try{await client.deleteFacilityBlock(id);await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się usunąć blokady.");}
   }
+  async function loadBookingHistory(bookingId:string){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{
+      const history=await client.listBookingHistory(bookingId);
+      setBookingHistory(current=>({...current,[bookingId]:history}));
+      setHistoryOpen(current=>({...current,[bookingId]:true}));
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się pobrać historii rezerwacji.");}
+  }
   async function updateBookingStatus(bookingId:string,status:"approved"|"rejected"|"cancelled"){
     if(!selected||!identity) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
@@ -218,6 +229,8 @@ export default function PortalGate() {
               <b className="text-sm">Rezerwacje ({bookings.length})</b>
               {bookings.slice(0,10).map(x=><div key={x.id} className="mt-2 text-xs text-slate-600">
                 <p>{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>
+                <button type="button" onClick={()=>historyOpen[x.id]?setHistoryOpen(current=>({...current,[x.id]:false})):loadBookingHistory(x.id)} className="text-blue-700 underline mt-1">Historia zmian</button>
+                {historyOpen[x.id]&&<ol className="mt-1 border-l pl-2 text-[11px] text-slate-500">{(bookingHistory[x.id]??[]).map((event,index)=><li key={index}>{event.previousStatus??"Utworzono"} → {event.newStatus} · {new Date(event.changedAt).toLocaleString()} · {event.changedBySub}</li>)}</ol>}
                 {(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&x.status==="pending"&&<div className="flex gap-2 mt-1"><button onClick={()=>updateBookingStatus(x.id,"approved")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>updateBookingStatus(x.id,"rejected")} className="text-red-700 underline">Odrzuć</button></div>}
                 {((selected.role==="manager"||selected.role==="board")||x.residentSub===identity.sub)&&["pending","approved"].includes(x.status)&&<button onClick={()=>updateBookingStatus(x.id,"cancelled")} className="text-red-700 underline mt-1">Anuluj</button>}
               </div>)}
