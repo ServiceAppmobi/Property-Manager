@@ -18,9 +18,9 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
 - `GET /api/v1/facility-blocks` — list future facility closures.
 - `POST /api/v1/facility-blocks` — create a closure (manager or security role).
-- `GET /api/v1/votes` — list tenant polls and their options.
+- `GET /api/v1/votes` — list tenant polls, anonymous per-option totals, and the caller's own ballot state; expired open polls are returned as closed.
 - `POST /api/v1/votes` — create and immediately open a poll with 2–8 unique options (manager or board only).
-- `POST /api/v1/votes/{voteId}/ballots` — cast one ballot per user for an open poll.
+- `POST /api/v1/votes/{voteId}/ballots` — cast one ballot per user for an open poll; duplicate and expired submissions are rejected.
 
 No generic collection/CRUD endpoint is exposed.
 
