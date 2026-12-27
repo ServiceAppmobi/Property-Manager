@@ -203,7 +203,7 @@ export default function PortalGate() {
           <div className="mt-4 rounded-xl border p-3">
             <b className="text-sm">Rezerwacja części wspólnej</b>
             <form onSubmit={e=>{e.preventDefault();createBooking();}} className="mt-2 grid sm:grid-cols-2 gap-2">
-              <input value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} maxLength={80} required className="input" placeholder="Nazwa części wspólnej / obiektu"/>
+              <select value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
               <input type="number" min="1" max="100" value={bookingPartySize} onChange={e=>setBookingPartySize(e.target.value)} required className="input" aria-label="Liczba osób"/>
               <label className="text-xs">Od<input type="datetime-local" value={bookingStarts} onChange={e=>setBookingStarts(e.target.value)} required className="input mt-1"/></label>
               <label className="text-xs">Do<input type="datetime-local" value={bookingEnds} onChange={e=>setBookingEnds(e.target.value)} required className="input mt-1"/></label>
@@ -212,7 +212,7 @@ export default function PortalGate() {
           </div>
           {(selected.role==="manager"||selected.role==="security")&&<form onSubmit={e=>{e.preventDefault();createFacilityBlock();}} className="mt-4 border rounded-xl p-3 grid sm:grid-cols-2 gap-2">
             <b className="text-sm sm:col-span-2">Zarządzanie dostępnością — blokada / zamknięcie</b>
-            <input value={blockFacility} onChange={e=>setBlockFacility(e.target.value)} maxLength={80} required className="input" placeholder="Część wspólna / obiekt"/>
+            <select value={blockFacility} onChange={e=>setBlockFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
             <input value={blockReason} onChange={e=>setBlockReason(e.target.value)} maxLength={500} required className="input" placeholder="Powód blokady"/>
             <label className="text-xs">Od<input type="datetime-local" value={blockStarts} onChange={e=>setBlockStarts(e.target.value)} required className="input mt-1"/></label>
             <label className="text-xs">Do<input type="datetime-local" value={blockEnds} onChange={e=>setBlockEnds(e.target.value)} required className="input mt-1"/></label>
