@@ -22,3 +22,9 @@ The recovered UI was originally authored against a generic `POST actions` CRUD a
 5. Wire document storage through tenant-authorized SharePoint access.
 
 The scaffold exists to make the recovered UI buildable and auditable; it is not a production-ready portal.
+
+## Typed API client
+
+`src/api/portalApi.ts` contains a typed client for the API endpoints currently implemented: cases, announcements, proposals, bookings, facility blocks, and voting. It requires an authenticated Cognito access token and an explicitly selected tenant ID supplied by the future session provider. It does not store tokens, select roles, or persist a tenant itself.
+
+The recovered prototype UI is not yet wired to this client. Do not treat its local role/community selector or demo data as authenticated functionality. The Cognito sign-in/session provider and tenant membership selector must be implemented before wiring production screens.
