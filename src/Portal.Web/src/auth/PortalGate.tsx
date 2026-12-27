@@ -16,6 +16,7 @@ export default function PortalGate() {
   const [error,setError]=useState<string|null>(null);
   const [moduleError,setModuleError]=useState<string|null>(null);
   const [loadingData,setLoadingData]=useState(false);
+  const [calendarOffset,setCalendarOffset]=useState(0);
   const [commonAreas,setCommonAreas]=useState<CommonAreaItem[]>([]);
   const [bookings,setBookings]=useState<BookingItem[]>([]);
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
@@ -34,7 +35,7 @@ export default function PortalGate() {
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
-    const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+index);
+    const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+calendarOffset*7+index);
     const dayBookings=bookings.filter(item=>{
       const starts=new Date(item.startsAt);
       return starts.getFullYear()===date.getFullYear()&&starts.getMonth()===date.getMonth()&&starts.getDate()===date.getDate();
@@ -201,7 +202,7 @@ export default function PortalGate() {
             </form>}
           </section>
           <section className="mt-4 rounded-xl border p-3">
-            <div className="flex items-center justify-between gap-2"><b className="text-sm">Kalendarz rezerwacji — najbliższe 7 dni</b><span className="text-xs text-slate-500">Czas lokalny urządzenia</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">Kalendarz rezerwacji — widok tygodniowy</b><div className="flex items-center gap-2"><button type="button" onClick={()=>setCalendarOffset(value=>value-1)} className="rounded border px-2 py-1 text-xs">Poprzedni</button><button type="button" onClick={()=>setCalendarOffset(0)} className="rounded border px-2 py-1 text-xs">Dzisiaj</button><button type="button" onClick={()=>setCalendarOffset(value=>value+1)} className="rounded border px-2 py-1 text-xs">Następny</button></div></div>
             <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {calendarDays.map(day=><div key={day.date.toISOString().slice(0,10)} className="min-h-24 rounded-lg border p-2">
                 <b className="text-xs">{day.date.toLocaleDateString(undefined,{weekday:"short",day:"2-digit",month:"2-digit"})}</b>
