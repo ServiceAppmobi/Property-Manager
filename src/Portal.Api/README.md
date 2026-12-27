@@ -24,7 +24,8 @@ Dataverse/API integration is deferred. This API does not currently read live CRM
 - `DELETE /api/v1/common-areas/{commonAreaId}` — deactivate a common area without deleting historical reservation references (manager/board).
 - `GET /api/v1/bookings` — list the caller's bookings; manager, board and security roles can view tenant bookings.
 - `POST /api/v1/bookings` — create a reservation for an active Portal common area; checks capacity, time range and conflicts, and applies that area's approval policy.
-- `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
+- `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings); every transition is written to immutable tenant-scoped history in the same transaction.
+- `GET /api/v1/bookings/{bookingId}/history` — read a booking's lifecycle history (manager, board, security for tenant bookings; resident for own booking).
 - `GET /api/v1/facility-blocks` — list future facility closures/time blocks.
 - `POST /api/v1/facility-blocks` — create a closure for an active common area (manager, board or security role).
 - `DELETE /api/v1/facility-blocks/{blockId}` — remove a scheduled closure (manager, board or security role).
@@ -57,8 +58,9 @@ Apply in order with the dedicated migration/owner identity, never the runtime ap
 9. `db/migrations/008_vote_creation_grants.sql`
 10. `db/migrations/009_case_status_history.sql`
 11. `db/migrations/010_common_areas.sql`
+12. `db/migrations/011_booking_status_history.sql`
 
-Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API retains the existing case/announcement/proposal/voting route contracts. The legacy tables and data must not be dropped or repurposed without a reviewed migration decision. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates.
+Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API retains the existing case/announcement/proposal/voting route contracts. The legacy tables and data must not be dropped or repurposed without a reviewed migration decision. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates. Migration 011 creates append-only reservation lifecycle history with forced tenant RLS and runtime SELECT/INSERT grants.
 
 ## Automated security tests
 
@@ -66,7 +68,7 @@ The API CI pipeline starts a disposable PostgreSQL 16 service and runs:
 - `tests/postgres-rls.sql` — tenant boundary behavior and transaction-local context cleanup.
 - `tests/postgres-schema-integration.sql` — applies migrations 001–009 and checks the migration-created policies against synthetic tenants A and B.
 
-The schema integration test applies migration 010 and verifies common-area tenant RLS, create/update/deactivate grants, booking lifecycle update grants, and facility-block deletion grants. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
+The schema integration test applies migrations 010–011 and verifies common-area and booking-history tenant RLS, common-area create/update/deactivate grants, booking lifecycle and audit-history grants, and facility-block deletion grants. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
 
 ## Build and run
 
