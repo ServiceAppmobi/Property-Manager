@@ -130,7 +130,7 @@ api.MapGet("/common-areas", async (
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
-        SELECT id, name, description, capacity, is_active, created_at, updated_at
+        SELECT id, name, description, capacity, require_approval, is_active, created_at, updated_at
         FROM portal_common_areas
         WHERE tenant_id = @tenant_id
         ORDER BY name
@@ -142,8 +142,8 @@ api.MapGet("/common-areas", async (
         while (await reader.ReadAsync(ct))
             items.Add(new CommonAreaResponse(
                 reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4),
-                reader.GetFieldValue<DateTimeOffset>(5), reader.GetFieldValue<DateTimeOffset>(6)));
+                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4), reader.GetBoolean(5),
+                reader.GetFieldValue<DateTimeOffset>(6), reader.GetFieldValue<DateTimeOffset>(7)));
     }
     await transaction.CommitAsync(ct);
     return Results.Ok(items);
@@ -174,8 +174,8 @@ api.MapPost("/common-areas", async (
     var id = Guid.NewGuid();
     await using var command = new NpgsqlCommand("""
         INSERT INTO portal_common_areas
-            (id, tenant_id, name, description, capacity, created_by_sub)
-        VALUES (@id, @tenant_id, @name, @description, @capacity, @subject)
+            (id, tenant_id, name, description, capacity, require_approval, created_by_sub)
+        VALUES (@id, @tenant_id, @name, @description, @capacity, @require_approval, @subject)
         RETURNING created_at, updated_at
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
@@ -183,6 +183,7 @@ api.MapPost("/common-areas", async (
     command.Parameters.AddWithValue("name", request.Name.Trim());
     command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
     command.Parameters.AddWithValue("capacity", (object?)request.Capacity ?? DBNull.Value);
+    command.Parameters.AddWithValue("require_approval", request.RequireApproval);
     command.Parameters.AddWithValue("subject", subject);
     DateTimeOffset createdAt;
     DateTimeOffset updatedAt;
@@ -195,7 +196,7 @@ api.MapPost("/common-areas", async (
     await transaction.CommitAsync(ct);
     return Results.Created($"/api/v1/common-areas/{id}",
         new CommonAreaResponse(id, request.Name.Trim(), request.Description?.Trim() ?? "",
-            request.Capacity, true, createdAt, updatedAt));
+            request.Capacity, request.RequireApproval, true, createdAt, updatedAt));
 });
 
 api.MapPut("/common-areas/{commonAreaId:guid}", async (
@@ -224,12 +225,13 @@ api.MapPut("/common-areas/{commonAreaId:guid}", async (
     await using var command = new NpgsqlCommand("""
         UPDATE portal_common_areas
         SET name = @name, description = @description, capacity = @capacity,
-            is_active = @is_active, updated_at = now()
+            require_approval = @require_approval, is_active = @is_active, updated_at = now()
         WHERE tenant_id = @tenant_id AND id = @id
         """, connection, transaction);
     command.Parameters.AddWithValue("name", request.Name.Trim());
     command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
     command.Parameters.AddWithValue("capacity", (object?)request.Capacity ?? DBNull.Value);
+    command.Parameters.AddWithValue("require_approval", request.RequireApproval);
     command.Parameters.AddWithValue("is_active", request.IsActive);
     command.Parameters.AddWithValue("tenant_id", tenantId);
     command.Parameters.AddWithValue("id", commonAreaId);
@@ -328,19 +330,22 @@ api.MapPost("/bookings", async (
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
     var facilityKey = request.FacilityKey.Trim();
-    object? capacityValue;
+    int? capacityValue = null;
+    bool requireApproval;
     await using (var facilityCommand = new NpgsqlCommand("""
-        SELECT capacity FROM portal_common_areas
+        SELECT capacity, require_approval FROM portal_common_areas
         WHERE tenant_id = @tenant_id AND name = @name AND is_active = TRUE
         """, connection, transaction))
     {
         facilityCommand.Parameters.AddWithValue("tenant_id", tenantId);
         facilityCommand.Parameters.AddWithValue("name", facilityKey);
-        capacityValue = await facilityCommand.ExecuteScalarAsync(ct);
+        await using var reader = await facilityCommand.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+            return Results.NotFound(new { error = "The selected common area is not active or does not exist." });
+        capacityValue = reader.IsDBNull(0) ? null : reader.GetInt32(0);
+        requireApproval = reader.GetBoolean(1);
     }
-    if (capacityValue is null)
-        return Results.NotFound(new { error = "The selected common area is not active or does not exist." });
-    if (capacityValue is not DBNull && request.PartySize > Convert.ToInt32(capacityValue))
+    if (capacityValue.HasValue && request.PartySize > capacityValue.Value)
         return Results.ValidationProblem(new Dictionary<string, string[]>
         {
             ["partySize"] = ["The requested party size exceeds this common area's capacity."]
@@ -377,8 +382,8 @@ api.MapPost("/bookings", async (
     var id = Guid.NewGuid();
     await using var command = new NpgsqlCommand("""
         INSERT INTO portal_bookings
-          (id, tenant_id, facility_key, resident_sub, starts_at, ends_at, party_size)
-        VALUES (@id, @tenant_id, @facility, @subject, @starts_at, @ends_at, @party_size)
+          (id, tenant_id, facility_key, resident_sub, starts_at, ends_at, status, party_size)
+        VALUES (@id, @tenant_id, @facility, @subject, @starts_at, @ends_at, @status, @party_size)
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
     command.Parameters.AddWithValue("tenant_id", tenantId);
@@ -386,13 +391,15 @@ api.MapPost("/bookings", async (
     command.Parameters.AddWithValue("subject", subject);
     command.Parameters.AddWithValue("starts_at", request.StartsAt);
     command.Parameters.AddWithValue("ends_at", request.EndsAt);
+    var bookingStatus = requireApproval ? "pending" : "approved";
+    command.Parameters.AddWithValue("status", bookingStatus);
     command.Parameters.AddWithValue("party_size", request.PartySize);
     await command.ExecuteNonQueryAsync(ct);
     await transaction.CommitAsync(ct);
     return Results.Created($"/api/v1/bookings/{id}", new
     {
         id, facilityKey, startsAt = request.StartsAt,
-        endsAt = request.EndsAt, status = "pending"
+        endsAt = request.EndsAt, status = bookingStatus
     });
 });
 
@@ -614,9 +621,9 @@ static async Task<string?> ResolveMembership(
 }
 
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
-record CreateCommonAreaRequest(string Name, string? Description, int? Capacity);
-record UpdateCommonAreaRequest(string Name, string? Description, int? Capacity, bool IsActive);
-record CommonAreaResponse(Guid Id, string Name, string Description, int? Capacity, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+record CreateCommonAreaRequest(string Name, string? Description, int? Capacity, bool RequireApproval);
+record UpdateCommonAreaRequest(string Name, string? Description, int? Capacity, bool RequireApproval, bool IsActive);
+record CommonAreaResponse(Guid Id, string Name, string Description, int? Capacity, bool RequireApproval, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 record CreateCaseRequest(string Title);
 record UpdateCaseStatusRequest(string Status);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
