@@ -172,6 +172,76 @@ api.MapGet("/announcements", async (
     return Results.Ok(items);
 });
 
+
+api.MapGet("/proposals", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        SELECT id, title, description, status, created_at
+        FROM portal_proposals
+        WHERE tenant_id = @tenant_id
+        ORDER BY created_at DESC
+        LIMIT 200
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    var proposals = new List<ProposalResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            proposals.Add(new ProposalResponse(reader.GetGuid(0), reader.GetString(1),
+                reader.GetString(2), reader.GetString(3), reader.GetFieldValue<DateTimeOffset>(4)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(proposals);
+});
+
+api.MapPost("/proposals", async (
+    CreateProposalRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 180 ||
+        (request.Description?.Length ?? 0) > 5000)
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["title"] = ["Title is required (max 180 characters); description is limited to 5,000 characters."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
+
+    var id = Guid.NewGuid();
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_proposals (id, tenant_id, title, description, created_by_sub)
+        VALUES (@id, @tenant_id, @title, @description, @subject)
+        """, connection, transaction);
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("title", request.Title.Trim());
+    command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
+    command.Parameters.AddWithValue("subject", subject);
+    await command.ExecuteNonQueryAsync(ct);
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/proposals/{id}",
+        new { id, title = request.Title.Trim(), status = "submitted" });
+});
+
 app.Run();
 
 static string RequiredEnvironment(string name) =>
@@ -229,3 +299,6 @@ static async Task<string?> ResolveMembership(
 record CreateCaseRequest(string Title);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
 record AnnouncementResponse(Guid Id, string Title, string Body, DateTimeOffset PublishedAt);
+
+record CreateProposalRequest(string Title, string? Description);
+record ProposalResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset CreatedAt);
