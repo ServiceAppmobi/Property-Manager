@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type CaseItem, type AnnouncementItem, type ProposalItem, type BookingItem, type VoteItem, type FacilityBlockItem } from "../api/portalApi";
+import { PortalApiClient, type CaseItem, type AnnouncementItem, type ProposalItem, type BookingItem, type VoteItem, type FacilityBlockItem, type CaseStatus } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -94,6 +94,12 @@ export default function PortalGate() {
     try{await client.createCase({title:caseTitle.trim()});setCaseTitle("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć zgłoszenia.");}
   }
+  async function updateCaseStatus(caseId:string,status:CaseStatus){
+    if(!selected||!identity||(selected.role!=="manager"&&selected.role!=="board")) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.updateCaseStatus(caseId,status);await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu zgłoszenia.");}
+  }
   async function createProposal(){
     if(!selected||!identity||!proposalTitle.trim()) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
@@ -160,7 +166,7 @@ export default function PortalGate() {
           {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
           <div className="grid sm:grid-cols-2 gap-3 mt-4">
-            <div className="rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>{cases.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.reference} · {x.title} · {x.status}</p>)}{!cases.length&&<p className="text-xs text-slate-400 mt-2">Brak zgłoszeń.</p>}</div>
+            <div className="rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>{cases.slice(0,5).map(x=><div key={x.id} className="mt-2 text-xs text-slate-600"><p>{x.reference} · {x.title} · {({open:"Otwarte",in_progress:"W realizacji",resolved:"Rozwiązane",closed:"Zamknięte"} as Record<string,string>)[x.status]??x.status}</p>{(selected.role==="manager"||selected.role==="board")&&x.status!=="closed"&&<div className="flex flex-wrap gap-2 mt-1">{x.status!=="in_progress"&&<button onClick={()=>updateCaseStatus(x.id,"in_progress")} className="text-blue-700 underline">W realizacji</button>}{x.status!=="resolved"&&<button onClick={()=>updateCaseStatus(x.id,"resolved")} className="text-blue-700 underline">Rozwiąż</button>}{x.status==="resolved"&&<button onClick={()=>updateCaseStatus(x.id,"closed")} className="text-slate-700 underline">Zamknij</button>}{x.status!=="open"&&<button onClick={()=>updateCaseStatus(x.id,"open")} className="text-slate-700 underline">Otwórz ponownie</button>}</div>}</div>)}{!cases.length&&<p className="text-xs text-slate-400 mt-2">Brak zgłoszeń.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>{announcements.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title}</p>)}{!announcements.length&&<p className="text-xs text-slate-400 mt-2">Brak opublikowanych ogłoszeń.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Propozycje ({proposals.length})</b>{proposals.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title} · {x.status}</p>)}{!proposals.length&&<p className="text-xs text-slate-400 mt-2">Brak propozycji.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Rezerwacje ({bookings.length})</b>{bookings.slice(0,5).map(x=><div key={x.id} className="mt-2 text-xs text-slate-600"><p>{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>{(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&x.status==="pending"&&<div className="flex gap-2 mt-1"><button onClick={()=>updateBookingStatus(x.id,"approved")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>updateBookingStatus(x.id,"rejected")} className="text-red-700 underline">Odrzuć</button></div>}{x.residentSub===identity.sub&&["pending","approved"].includes(x.status)&&<button onClick={()=>updateBookingStatus(x.id,"cancelled")} className="text-red-700 underline mt-1">Anuluj</button>}</div>)}{!bookings.length&&<p className="text-xs text-slate-400 mt-2">Brak rezerwacji.</p>}</div>
