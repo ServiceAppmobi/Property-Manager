@@ -24,7 +24,7 @@ Configure the variables documented in `.env.example` in the deployment environme
 
 These Vite variables are public client configuration, not secrets. Never put passwords, client secrets, database credentials, or access tokens in build-time environment files or source control. The API URL must be HTTPS in deployed environments.
 
-The current sign-in screen handles the standard password sign-in and SMS, email, and TOTP confirmation challenges. Other Cognito next-step challenges (for example, forced password change, MFA selection/setup, and password recovery) are not yet implemented and must be completed and tested before production onboarding.
+The current sign-in screen handles standard password sign-in, SMS/email/TOTP confirmation, and the forced new-password challenge. MFA selection/setup and password recovery are not yet implemented and must be completed and tested before production onboarding.
 
 ## Current UI/API integration
 
@@ -37,7 +37,7 @@ After the user selects an active membership, the gate loads these typed API reso
 - votes and options;
 - future facility blocks.
 
-It currently exposes create actions for cases and proposals. Other write workflows (announcement publishing, bookings, casting ballots, and facility closures) still need complete UI forms and role-aware UX. Server-side authorization remains authoritative; hiding a button is never the security boundary.
+It exposes create actions for cases, proposals, announcements, polls, bookings, and facility closures; residents can cast ballots and cancel their own eligible bookings, while management/security roles can process booking decisions according to server-side permissions. Server-side authorization remains authoritative; hiding a button is never the security boundary.
 
 The API client is in `src/api/portalApi.ts`. It sends the access token and selected tenant ID, does not persist tokens itself, and uses no generic CRUD/action endpoint.
 
