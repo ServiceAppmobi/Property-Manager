@@ -65,7 +65,7 @@ The API CI pipeline starts a disposable PostgreSQL 16 service and runs:
 - `tests/postgres-rls.sql` — tenant boundary behavior and transaction-local context cleanup.
 - `tests/postgres-schema-integration.sql` — applies migrations 001–009 and checks the migration-created policies against synthetic tenants A and B.
 
-The current schema integration test must be extended to apply migration 010 and verify common-area RLS and grants before this API is production-ready. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
+The schema integration test applies migration 010 and verifies common-area tenant RLS, create/update/deactivate grants, and booking lifecycle update grants. These database tests do not replace end-to-end Cognito/API tests or the full release security matrix.
 
 ## Build and run
 
