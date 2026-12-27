@@ -369,6 +369,158 @@ api.MapPost("/proposals", async (
 });
 
 
+api.MapGet("/common-areas", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+        return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        SELECT id, name, description, capacity, is_active, created_at, updated_at
+        FROM portal_common_areas
+        WHERE tenant_id = @tenant_id
+        ORDER BY name
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    var items = new List<CommonAreaResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            items.Add(new CommonAreaResponse(
+                reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4),
+                reader.GetFieldValue<DateTimeOffset>(5), reader.GetFieldValue<DateTimeOffset>(6)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(items);
+});
+
+api.MapPost("/common-areas", async (
+    CreateCommonAreaRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120 ||
+        (request.Description?.Length ?? 0) > 2000 ||
+        (request.Capacity.HasValue && request.Capacity.Value is < 1 or > 10000))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["commonArea"] = ["Name is required (max 120 characters), description max 2,000 characters, capacity 1–10,000."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    var id = Guid.NewGuid();
+    await using var command = new NpgsqlCommand("""
+        INSERT INTO portal_common_areas
+            (id, tenant_id, name, description, capacity, created_by_sub)
+        VALUES (@id, @tenant_id, @name, @description, @capacity, @subject)
+        RETURNING created_at, updated_at
+        """, connection, transaction);
+    command.Parameters.AddWithValue("id", id);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("name", request.Name.Trim());
+    command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
+    command.Parameters.AddWithValue("capacity", (object?)request.Capacity ?? DBNull.Value);
+    command.Parameters.AddWithValue("subject", subject);
+    DateTimeOffset createdAt;
+    DateTimeOffset updatedAt;
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        await reader.ReadAsync(ct);
+        createdAt = reader.GetFieldValue<DateTimeOffset>(0);
+        updatedAt = reader.GetFieldValue<DateTimeOffset>(1);
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/common-areas/{id}",
+        new CommonAreaResponse(id, request.Name.Trim(), request.Description?.Trim() ?? "",
+            request.Capacity, true, createdAt, updatedAt));
+});
+
+api.MapPut("/common-areas/{commonAreaId:guid}", async (
+    Guid commonAreaId,
+    UpdateCommonAreaRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 120 ||
+        (request.Description?.Length ?? 0) > 2000 ||
+        (request.Capacity.HasValue && request.Capacity.Value is < 1 or > 10000))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["commonArea"] = ["Name is required (max 120 characters), description max 2,000 characters, capacity 1–10,000."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    await using var command = new NpgsqlCommand("""
+        UPDATE portal_common_areas
+        SET name = @name, description = @description, capacity = @capacity,
+            is_active = @is_active, updated_at = now()
+        WHERE tenant_id = @tenant_id AND id = @id
+        """, connection, transaction);
+    command.Parameters.AddWithValue("name", request.Name.Trim());
+    command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
+    command.Parameters.AddWithValue("capacity", (object?)request.Capacity ?? DBNull.Value);
+    command.Parameters.AddWithValue("is_active", request.IsActive);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("id", commonAreaId);
+    var affected = await command.ExecuteNonQueryAsync(ct);
+    if (affected == 0) return Results.NotFound();
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+});
+
+api.MapDelete("/common-areas/{commonAreaId:guid}", async (
+    Guid commonAreaId,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    // Deactivate instead of hard-delete so historical bookings remain meaningful.
+    await using var command = new NpgsqlCommand("""
+        UPDATE portal_common_areas
+        SET is_active = FALSE, updated_at = now()
+        WHERE tenant_id = @tenant_id AND id = @id AND is_active = TRUE
+        """, connection, transaction);
+    command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("id", commonAreaId);
+    var affected = await command.ExecuteNonQueryAsync(ct);
+    if (affected == 0) return Results.NotFound();
+    await transaction.CommitAsync(ct);
+    return Results.NoContent();
+});
+
 api.MapGet("/bookings", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -908,6 +1060,9 @@ static async Task<string?> ResolveMembership(
 }
 
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
+record CreateCommonAreaRequest(string Name, string? Description, int? Capacity);
+record UpdateCommonAreaRequest(string Name, string? Description, int? Capacity, bool IsActive);
+record CommonAreaResponse(Guid Id, string Name, string Description, int? Capacity, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 record CreateCaseRequest(string Title);
 record UpdateCaseStatusRequest(string Status);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
