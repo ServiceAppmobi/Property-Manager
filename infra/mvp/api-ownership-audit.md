@@ -1,43 +1,46 @@
 # Portal API ownership audit
 
-Status: implementation inventory; no production API or infrastructure changes.
+Status: implementation inventory against the confirmed read-only Portal scope. No production API or infrastructure changes.
 
 ## Agreed scope
 
-Dynamics CRM remains the business system for communities, properties, units, residents, resident documents and every process managed there. Resident files are handled inside CRM. This Portal work does not implement Dataverse, a Dynamics API adapter, direct SharePoint access, document storage, or a duplicate CRM workflow.
+Dynamics CRM is the sole system of record and management interface for all property-management processes, including communities, properties, units, residents, documents, common areas, facilities, reservations, availability, approvals, statuses and history.
 
-The only Portal-native business scope is common-area management and reservations. PostgreSQL may store the operational records needed for facilities, availability, bookings, time blocks, conflict checks and reservation history. Minimal technical audit data is permitted.
+The Portal is read-only presentation. It displays authorized CRM information and does not create, edit, delete, approve, reject, cancel or otherwise manage any business record. This includes common-area and reservation functions. Resident files continue to be managed inside CRM; no Portal document module or direct SharePoint integration is required.
+
+Dataverse/API integration is deferred. Do not invent a local substitute or treat prototype data as live CRM data.
 
 ## Current API inventory
 
-| Existing route/data area | Target ownership | Current implementation status |
+| Existing route/data area | Confirmed target | Current implementation |
 |---|---|---|
-| `/memberships`, `portal_tenants`, `portal_user_tenant_memberships` | CRM-owned identity, community scope and roles | Local prototype; not production-authoritative |
-| `/cases`, `portal_cases`, case status history | Dynamics CRM | Local prototype; outside Portal scope |
-| `/announcements` | Dynamics CRM | Local prototype; outside Portal scope |
-| `/proposals` | Dynamics CRM | Local prototype; outside Portal scope |
-| `/votes`, ballots and options | Dynamics CRM unless CRM process owner confirms otherwise | Local prototype; outside Portal scope |
-| `/bookings`, `portal_bookings` | Portal / PostgreSQL | In-scope operational functionality |
-| `/facility-blocks`, `portal_facility_blocks` | Portal / PostgreSQL | In-scope operational functionality |
-| Resident documents and file links | Dynamics CRM; existing CRM-managed file handling | No Portal document API or SharePoint integration |
+| `/memberships`, `portal_tenants`, `portal_user_tenant_memberships` | Display authorized CRM context only; CRM owns membership and roles | Local prototype; not authoritative |
+| `/cases`, `portal_cases`, case status history | Read-only CRM presentation | Local CRUD/status writes; out of scope |
+| `/announcements` | Read-only CRM presentation | Local create/publish writes; out of scope |
+| `/proposals` | Read-only CRM presentation | Local create writes; out of scope |
+| `/votes`, ballots and options | Read-only CRM presentation | Local poll/ballot writes; out of scope |
+| `/bookings`, `portal_bookings` | Read-only CRM presentation | Local booking create/status writes; out of scope |
+| `/facility-blocks`, `portal_facility_blocks` | Read-only CRM presentation | Local closure writes; out of scope |
+| Resident documents and file links | Display only through approved CRM-managed presentation, if required | No Portal document API or SharePoint integration |
 
 ## Safety findings
 
-1. The current booking and facility-block routes authorize requests using local PostgreSQL membership records. That is not an acceptable production authority because community membership and roles are CRM-managed.
-2. The current API exposes local cases, announcements, proposals and voting endpoints. These are prototype scaffolding and must not be used as production workflows.
-3. Do not solve the authorization gap by adding a local copy of CRM memberships or resident data.
-4. Do not delete prototype tables or data as part of this audit. Retirement requires a separately reviewed migration and data-retention decision.
-5. Keep the existing Cognito token validation as authentication only. It does not establish community membership or business role.
-6. No Dynamics/Dataverse API work, CRM configuration changes, direct SharePoint access, AWS deployment or production traffic changes are part of this work.
+1. Current API routes perform business writes in PostgreSQL, including bookings, booking decisions and facility closures. These operations contradict the confirmed read-only scope.
+2. Current local membership records are not an authority for CRM-managed community access or roles.
+3. Local cases, announcements, proposals, polls and ballots are prototype scaffolding, not production workflows.
+4. Do not replace CRM with local PostgreSQL tables or duplicate CRM data to keep the prototype operational.
+5. Do not delete prototype tables or data without a reviewed migration and retention decision.
+6. No Dataverse API, CRM configuration changes, direct SharePoint access, AWS deployment or production traffic changes are part of this phase.
 
-## Work that can proceed without CRM API integration
+## Work that can proceed
 
-- Improve the common-area and reservation domain model and its validation.
-- Strengthen PostgreSQL overlap, isolation and transaction tests.
-- Improve booking and facility-block UI and API behavior without claiming production authorization is complete.
-- Clearly isolate or disable CRM-owned prototype modules in the Portal UI/API.
-- Keep production deployment blocked until a supported authorization hand-off is agreed with the CRM owner. This gate does not require implementing a Dataverse API in this workstream.
+- Refactor Portal screens to read-only presentation: remove/disable create, edit, delete, approve, reject, cancel, publish, vote and booking-management actions.
+- Remove local business write calls from the frontend.
+- Identify and isolate prototype API write endpoints so they cannot be exposed as production functionality.
+- Keep sample/demo data clearly marked as non-live.
+- Prepare a future read-only data contract without guessing CRM table or field names.
+- Preserve the existing CRM-managed user experience for all business changes.
 
 ## Release status
 
-The current MVP is not production-ready. In particular, its local membership authorization must not be represented as CRM-authoritative. The audit is documentation only and does not change runtime behavior.
+The current code is not aligned with the agreed read-only scope and is not production-ready. This audit is documentation only; runtime behavior has not yet been changed.
