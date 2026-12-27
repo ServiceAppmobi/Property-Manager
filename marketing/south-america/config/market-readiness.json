@@ -1,0 +1,51 @@
+{
+  "program": "portal-zarzadcy-south-america",
+  "status": "PREPARED_NOT_ACTIVATED",
+  "updated_at": "2026-12-27",
+  "execution": {
+    "marketing_enabled": false,
+    "paid_ads_enabled": false,
+    "outbound_email_enabled": false,
+    "whatsapp_enabled": false,
+    "sms_enabled": false,
+    "social_publish_enabled": false,
+    "comment_reply_enabled": false,
+    "dm_enabled": false,
+    "crm_write_enabled": false,
+    "lead_export_enabled": false,
+    "scheduled_jobs_enabled": false,
+    "webhooks_enabled": false,
+    "production_deploy_enabled": false
+  },
+  "product_guardrails": {
+    "portal_backend_verified": false,
+    "portal_is_frontend_prototype": true,
+    "allow_claims_of_live_integrations": false,
+    "allow_claims_of_production_payments": false
+  },
+  "financial_guardrails": {
+    "property_management_transaction_stripe_owner": "Hexagon DSD Ltd",
+    "serviceapp_sl_may_process_portal_property_management_transactions": false,
+    "create_or_change_stripe_products": false,
+    "publish_prices": false
+  },
+  "markets": [
+    {"code":"BR","name":"Brazil","language":"pt-BR","status":"planning"},
+    {"code":"AR","name":"Argentina","language":"es-AR","status":"planning"},
+    {"code":"BO","name":"Bolivia","language":"es-BO","status":"planning"},
+    {"code":"CL","name":"Chile","language":"es-CL","status":"planning"},
+    {"code":"CO","name":"Colombia","language":"es-CO","status":"planning"},
+    {"code":"EC","name":"Ecuador","language":"es-EC","status":"planning"},
+    {"code":"GY","name":"Guyana","language":"en","status":"planning"},
+    {"code":"PY","name":"Paraguay","language":"es-PY","status":"planning"},
+    {"code":"PE","name":"Peru","language":"es-PE","status":"planning"},
+    {"code":"SR","name":"Suriname","language":"nl","status":"planning"},
+    {"code":"UY","name":"Uruguay","language":"es-UY","status":"planning"},
+    {"code":"VE","name":"Venezuela","language":"es-VE","status":"planning"},
+    {"code":"GF","name":"French Guiana","language":"fr","status":"planning","territory":true}
+  ],
+  "approval": {
+    "human_approval_required_before_external_action": true,
+    "user_authorization_for_activation": false
+  }
+}
