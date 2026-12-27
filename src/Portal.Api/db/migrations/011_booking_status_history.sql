@@ -26,4 +26,5 @@ WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
 CREATE INDEX IF NOT EXISTS ix_portal_booking_history_booking_time
 ON portal_booking_status_history (tenant_id, booking_id, changed_at DESC);
 
+-- Runtime history writes are limited to insert/read; no update/delete is granted.
 GRANT SELECT, INSERT ON portal_booking_status_history TO portal_app;
