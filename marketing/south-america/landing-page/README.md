@@ -17,7 +17,7 @@ This is a static, responsive landing page modeled on the section-based approach 
 - `markets/<country-code>/index.html`: country-level localized landing pages with country-specific language tags.
 - `markets/<country-code>/<city-slug>/index.html`: initial priority-city pages, linked from the market directory.
 - `LOCAL-SEO-ARCHITECTURE.md`: locale inventory, city-page quality gates and technical SEO release checklist.
-- Initial city pages are a priority shortlist, not every municipality. Additional cities require keyword-demand and unique-content validation; do not mass-publish duplicate pages.
+- 54 initial city pages across the 23 market entries form a priority shortlist, not every municipality. Additional cities require keyword-demand and unique-content validation; do not mass-publish duplicate pages.
 
 ## Page structure
 1. Header and language selector.
