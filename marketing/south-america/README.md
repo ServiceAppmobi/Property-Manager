@@ -29,6 +29,14 @@ Do not treat one Spanish translation, price, legal statement, or tax assumption 
 - `modules/module-catalog.md`: SEO, website, content, research, CRM, analytics, localization and sales-enablement modules.
 - `governance/no-activation-policy.md`: explicit no-send/no-publish/no-spend controls.
 - `config/market-readiness.json`: country status defaults and disabled execution switches.
+- `strategy/go-to-market-playbook.md`: segment hypotheses, research sequence and funnel design.
+- `strategy/seo-and-landing-page-plan.md`: localized SEO clusters and page-brief template.
+- `strategy/pricing-research-framework.md`: country-level competitor pricing evidence and unit-economics method.
+- `content-library/initial-content-drafts.md`: unpublished PT-BR, Spanish, English, Dutch and French content drafts.
+- `lead-research/lead-research-spec.md`: company-only research design with no CRM writes or outreach.
+- `operations/crm-and-analytics-design.md`: product separation, funnel stages and KPI/event definitions.
+- `operations/implementation-roadmap.md`: preparation, implementation and activation gates.
+- `governance/existing-agent-audit.md`: read-only audit of existing ServiceApp agents and workflows.
 
 ## Activation rule
 Everything remains in research/design mode. Any future live promotion requires a separate explicit instruction. Do not enable schedules or dispatch workflows as part of preparation.
