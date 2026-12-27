@@ -171,6 +171,19 @@ api.MapPost("/common-areas", async (
     var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
+    await using (var duplicateCheck = new NpgsqlCommand("""
+        SELECT EXISTS (
+            SELECT 1 FROM portal_common_areas
+            WHERE tenant_id = @tenant_id AND lower(name) = lower(@name)
+        )
+        """, connection, transaction))
+    {
+        duplicateCheck.Parameters.AddWithValue("tenant_id", tenantId);
+        duplicateCheck.Parameters.AddWithValue("name", request.Name.Trim());
+        if ((bool)(await duplicateCheck.ExecuteScalarAsync(ct) ?? false))
+            return Results.Conflict(new { error = "A common area with this name already exists." });
+    }
+
     var id = Guid.NewGuid();
     await using var command = new NpgsqlCommand("""
         INSERT INTO portal_common_areas
@@ -221,6 +234,20 @@ api.MapPut("/common-areas/{commonAreaId:guid}", async (
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
     var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
+
+    await using (var duplicateCheck = new NpgsqlCommand("""
+        SELECT EXISTS (
+            SELECT 1 FROM portal_common_areas
+            WHERE tenant_id = @tenant_id AND lower(name) = lower(@name) AND id <> @id
+        )
+        """, connection, transaction))
+    {
+        duplicateCheck.Parameters.AddWithValue("tenant_id", tenantId);
+        duplicateCheck.Parameters.AddWithValue("name", request.Name.Trim());
+        duplicateCheck.Parameters.AddWithValue("id", commonAreaId);
+        if ((bool)(await duplicateCheck.ExecuteScalarAsync(ct) ?? false))
+            return Results.Conflict(new { error = "A common area with this name already exists." });
+    }
 
     await using var command = new NpgsqlCommand("""
         UPDATE portal_common_areas
