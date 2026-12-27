@@ -73,6 +73,7 @@ export interface CreateBooking {
 }
 
 export interface CreateCase { title: string; }
+export type CaseStatus = "open" | "in_progress" | "resolved" | "closed";
 
 export interface CreateProposal {
   title: string;
@@ -167,6 +168,13 @@ export class PortalApiClient {
 
   listCases(): Promise<CaseItem[]> {
     return this.request("/api/v1/cases");
+  }
+
+  updateCaseStatus(caseId: string, status: CaseStatus): Promise<{ id: string; previousStatus: CaseStatus; status: CaseStatus }> {
+    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
   }
 
   listAnnouncements(): Promise<AnnouncementItem[]> {
