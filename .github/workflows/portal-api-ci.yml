@@ -45,3 +45,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-rls.sql
+      - name: PostgreSQL schema migration and runtime-role tests
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-schema-integration.sql
