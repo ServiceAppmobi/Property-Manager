@@ -26,7 +26,7 @@ Dataverse/API integration is deferred. This API does not currently read live CRM
 - `POST /api/v1/bookings` — create a reservation for an active Portal common area; checks capacity, time range and conflicts, and applies that area's approval policy.
 - `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
 - `GET /api/v1/facility-blocks` — list future facility closures/time blocks.
-- `POST /api/v1/facility-blocks` — create a closure for an active common area (manager or security role).
+- `POST /api/v1/facility-blocks` — create a closure for an active common area (manager, board or security role).
 
 There are intentionally no Portal API write routes for CRM-owned cases, announcements, proposals, votes, residents or documents. The Portal UI must not send business writes for those domains.
 
