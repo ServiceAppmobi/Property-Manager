@@ -453,6 +453,71 @@ api.MapGet("/votes", async (
     return Results.Ok(votes.Values);
 });
 
+api.MapPost("/votes", async (
+    CreateVoteRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    var options = request.Options?
+        .Select(option => option?.Trim() ?? "")
+        .Where(option => option.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray() ?? [];
+    if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 180 ||
+        (request.Description?.Length ?? 0) > 5000 ||
+        options.Length is < 2 or > 8 ||
+        options.Any(option => option.Length > 180) ||
+        (request.EndsAt.HasValue && request.EndsAt.Value <= DateTimeOffset.UtcNow))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["vote"] = ["Tytuł (max. 180 znaków), 2–8 unikalnych opcji (max. 180 znaków każda), opis (max. 5 000 znaków) i poprawny termin końcowy są wymagane."]
+        });
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is not ("manager" or "board")) return Results.Forbid();
+
+    var voteId = Guid.NewGuid();
+    await using (var command = new NpgsqlCommand("""
+        INSERT INTO portal_votes
+          (id, tenant_id, title, description, status, starts_at, ends_at, created_by_sub)
+        VALUES (@id, @tenant_id, @title, @description, 'open', now(), @ends_at, @subject)
+        """, connection, transaction))
+    {
+        command.Parameters.AddWithValue("id", voteId);
+        command.Parameters.AddWithValue("tenant_id", tenantId);
+        command.Parameters.AddWithValue("title", request.Title.Trim());
+        command.Parameters.AddWithValue("description", request.Description?.Trim() ?? "");
+        command.Parameters.AddWithValue("ends_at", (object?)request.EndsAt ?? DBNull.Value);
+        command.Parameters.AddWithValue("subject", subject);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    for (var index = 0; index < options.Length; index++)
+    {
+        await using var optionCommand = new NpgsqlCommand("""
+            INSERT INTO portal_vote_options (tenant_id, vote_id, label, sort_order)
+            VALUES (@tenant_id, @vote_id, @label, @sort_order)
+            """, connection, transaction);
+        optionCommand.Parameters.AddWithValue("tenant_id", tenantId);
+        optionCommand.Parameters.AddWithValue("vote_id", voteId);
+        optionCommand.Parameters.AddWithValue("label", options[index]);
+        optionCommand.Parameters.AddWithValue("sort_order", index);
+        await optionCommand.ExecuteNonQueryAsync(ct);
+    }
+
+    await transaction.CommitAsync(ct);
+    return Results.Created($"/api/v1/votes/{voteId}", new
+    {
+        id = voteId, title = request.Title.Trim(), status = "open", options
+    });
+});
+
 api.MapPost("/votes/{voteId:guid}/ballots", async (
     Guid voteId,
     CastVoteRequest request,
@@ -707,6 +772,7 @@ record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTime
 record VoteOptionResponse(Guid Id, string Label, int SortOrder);
 record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, List<VoteOptionResponse> Options);
 record CastVoteRequest(Guid OptionId);
+record CreateVoteRequest(string Title, string? Description, string[] Options, DateTimeOffset? EndsAt);
 
 record CreateAnnouncementRequest(string Title, string Body, bool PublishImmediately);
 record CreateFacilityBlockRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
