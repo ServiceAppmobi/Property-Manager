@@ -43,6 +43,8 @@ No AWS resources have been created or changed by this workstream. CloudFormation
 - Existing mobile and public systems remain untouched.
 - No AWS provisioning or production routing change occurs without explicit approval.
 
+Historical CRM clues extracted from SharePoint are recorded in [legacy model evidence](dynamics-legacy-model-evidence.md); they are not current Dataverse metadata and must not be hardcoded.
+
 ## Dynamics 365 integration gate
 
 See [Dynamics integration contract](dynamics-integration-contract.md). The current API's local cases, announcements, proposals, votes and membership tables are prototype scaffolding, not authoritative production data. Booking and facility-block authorization is also not production-ready until membership and scope checks are resolved through Dynamics. PostgreSQL is reserved for common-area operations and reservations. Do not deploy the current API as production until the CRM adapter, identity mapping, SharePoint access path and cross-community tests are implemented and verified.
