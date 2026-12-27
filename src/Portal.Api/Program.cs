@@ -134,10 +134,15 @@ api.MapGet("/cases", async (
         SELECT id, reference, title, status, created_at
         FROM portal_cases
         WHERE tenant_id = @tenant_id
+          AND (created_by_sub = @subject OR @can_read_all = TRUE)
         ORDER BY created_at DESC
         LIMIT 200
         """, connection, transaction);
     command.Parameters.AddWithValue("tenant_id", tenantId);
+    command.Parameters.AddWithValue("subject", subject);
+    // Case reports can contain personal details. Only management and the board
+    // can inspect every case; all other roles see only the cases they submitted.
+    command.Parameters.AddWithValue("can_read_all", role is "manager" or "board");
     var cases = new List<CaseResponse>();
     await using (var reader = await command.ExecuteReaderAsync(ct))
     {
