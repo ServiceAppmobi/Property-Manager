@@ -840,7 +840,6 @@ record ProposalResponse(Guid Id, string Title, string Description, string Status
 record CreateBookingRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, int PartySize);
 record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, int PartySize);
 record UpdateBookingStatusRequest(string Status);
-record VoteOptionResponse(Guid Id, string Label, int SortOrder);
 record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool HasVoted, List<VoteOptionResponse> Options);
 record VoteOptionResponse(Guid Id, string Label, int SortOrder, int VoteCount, bool IsMyOption);
 record CastVoteRequest(Guid OptionId);
