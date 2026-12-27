@@ -1,36 +1,58 @@
 # Portal Zarządcy — web UI
 
-This folder contains the recovered React/TypeScript Portal UI and a reproducible Vite/Tailwind build scaffold.
+This folder contains the isolated Portal web application (React, TypeScript, Vite and Tailwind).
 
 ## Build
 
 ```bash
-npm install
+npm ci
 npm run build
 ```
 
-The build produces `dist/`.
+The build produces `dist/`. A committed lockfile is required for `npm ci`; if the repository does not yet contain one, generate and commit it with the package manager before using this command.
 
-## Cognito authentication gate
+## Authentication and tenant selection
 
-The web entry point now renders a Cognito sign-in gate instead of the recovered prototype. It uses the Amplify Auth SDK with the Portal-only User Pool and obtains the authenticated access token in memory through the SDK. After sign-in it calls `GET /api/v1/memberships` and displays only server-returned active memberships and roles. It does not permit users to choose or impersonate a role. A tenant can be selected in the gate, but the prototype screens remain intentionally unavailable until they are migrated to typed API calls.
+The web entry point renders `src/auth/PortalGate.tsx`, not the recovered prototype. Authentication uses the dedicated Portal Cognito User Pool through AWS Amplify Auth. The UI obtains the Cognito access token from the SDK and calls `GET /api/v1/memberships`. Tenant names and roles shown in the UI come from that authenticated API response. The user cannot select or impersonate a role.
 
-Configure the variables from `.env.example` in the deployment environment. Do not commit real User Pool IDs, client IDs, credentials, or tokens. `VITE_PORTAL_API_BASE_URL` must point to the separately deployed Portal API over HTTPS.
+Configure the variables documented in `.env.example` in the deployment environment:
 
-## Integration status — do not deploy as production yet
+- `VITE_AWS_REGION`
+- `VITE_COGNITO_USER_POOL_ID`
+- `VITE_COGNITO_APP_CLIENT_ID`
+- `VITE_PORTAL_API_BASE_URL`
 
-The recovered UI was originally authored against a generic `POST actions` CRUD adapter and contains local role/community selectors plus seeded demonstration data. The isolated Portal API intentionally does not expose that generic CRUD interface. Before production deployment:
+These Vite variables are public client configuration, not secrets. Never put passwords, client secrets, database credentials, or access tokens in build-time environment files or source control. The API URL must be HTTPS in deployed environments.
 
-1. Complete Cognito callback/MFA and password-reset flows, provision the dedicated User Pool, and test the sign-in flow against it.
-2. Remove all seeded/demo records and fail closed when API data is unavailable.
-3. Replace each `records.*` call with typed Portal API contracts.
-4. Implement and test each module's server-side authorization and tenant RLS.
-5. Wire document storage through tenant-authorized SharePoint access.
+The current sign-in screen handles the standard password sign-in and SMS, email, and TOTP confirmation challenges. Other Cognito next-step challenges (for example, forced password change, MFA selection/setup, and password recovery) are not yet implemented and must be completed and tested before production onboarding.
 
-The scaffold exists to make the recovered UI buildable and auditable; it is not a production-ready portal.
+## Current UI/API integration
 
-## Typed API client
+After the user selects an active membership, the gate loads these typed API resources for that tenant:
 
-`src/api/portalApi.ts` contains a typed client for the API endpoints currently implemented: cases, announcements, proposals, bookings, facility blocks, and voting. It requires an authenticated Cognito access token and an explicitly selected tenant ID supplied by the future session provider. It does not store tokens, select roles, or persist a tenant itself.
+- cases;
+- published announcements;
+- proposals;
+- bookings;
+- votes and options;
+- future facility blocks.
 
-The recovered prototype UI is not yet wired to this client. Do not treat its local role/community selector or demo data as authenticated functionality. The Cognito sign-in gate and tenant membership selector are now implemented in the web entry point. Production screens remain disabled until migrated.
+It currently exposes create actions for cases and proposals. Other write workflows (announcement publishing, bookings, casting ballots, and facility closures) still need complete UI forms and role-aware UX. Server-side authorization remains authoritative; hiding a button is never the security boundary.
+
+The API client is in `src/api/portalApi.ts`. It sends the access token and selected tenant ID, does not persist tokens itself, and uses no generic CRUD/action endpoint.
+
+## Recovered prototype and production gate
+
+The original recovered `App.tsx` contains a generic `POST actions` CRUD adapter, local role/community selectors, and seeded demonstration data. It is not mounted by the current application entry point and must not be reconnected to production. Keep the prototype as a visual/source reference only until each remaining module is migrated to explicit typed endpoints.
+
+Before production deployment:
+
+1. Provision and verify the separate Portal Cognito User Pool and app client.
+2. Complete password recovery, forced password change, and every supported MFA enrollment/selection path.
+3. Add a committed npm lockfile and enforce reproducible CI builds.
+4. Complete all remaining module write workflows and their server-side authorization tests.
+5. Verify tenant isolation and PostgreSQL RLS using a non-owner runtime role.
+6. Implement tenant-authorized SharePoint document access and read-only Dynamics integration.
+7. Run end-to-end tests against deployed staging resources before enabling customer access.
+
+This UI is an integration milestone, not a production-ready release.
