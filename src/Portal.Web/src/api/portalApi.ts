@@ -5,6 +5,26 @@ export interface PortalSession {
   tenantId: string;
 }
 
+export interface CommonAreaItem {
+  id: string;
+  name: string;
+  description: string;
+  capacity: number | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCommonArea {
+  name: string;
+  description: string;
+  capacity: number | null;
+}
+
+export interface UpdateCommonArea extends CreateCommonArea {
+  isActive: boolean;
+}
+
 export interface BookingItem {
   id: string;
   facilityKey: string;
@@ -97,6 +117,30 @@ export class PortalApiClient {
 
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
+  }
+
+  listCommonAreas(): Promise<CommonAreaItem[]> {
+    return this.request("/api/v1/common-areas");
+  }
+
+  createCommonArea(input: CreateCommonArea): Promise<CommonAreaItem> {
+    return this.request("/api/v1/common-areas", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateCommonArea(id: string, input: UpdateCommonArea): Promise<void> {
+    return this.request(`/api/v1/common-areas/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+  }
+
+  deactivateCommonArea(id: string): Promise<void> {
+    return this.request(`/api/v1/common-areas/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   }
 
   listBookings(): Promise<BookingItem[]> {
