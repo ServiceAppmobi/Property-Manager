@@ -19,8 +19,10 @@ END $$;
 \ir ../db/migrations/009_case_status_history.sql
 \ir ../db/migrations/010_common_areas.sql
 \ir ../db/migrations/011_booking_status_history.sql
+\ir ../db/migrations/012_tenant_time_zone.sql
 
 -- Seed two tenants and records as the disposable database owner.
+-- The migration intentionally leaves time zones unset until a manager configures them.
 INSERT INTO portal_tenants (id, name, country_code) VALUES
  ('10000000-0000-0000-0000-000000000001', 'Synthetic tenant A', 'BR'),
  ('20000000-0000-0000-0000-000000000002', 'Synthetic tenant B', 'MX');
