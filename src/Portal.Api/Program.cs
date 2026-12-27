@@ -624,22 +624,9 @@ record TenantMembershipResponse(Guid TenantId, string TenantName, string Country
 record CreateCommonAreaRequest(string Name, string? Description, int? Capacity, bool RequireApproval);
 record UpdateCommonAreaRequest(string Name, string? Description, int? Capacity, bool RequireApproval, bool IsActive);
 record CommonAreaResponse(Guid Id, string Name, string Description, int? Capacity, bool RequireApproval, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
-record CreateCaseRequest(string Title);
-record UpdateCaseStatusRequest(string Status);
-record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
-record AnnouncementResponse(Guid Id, string Title, string Body, DateTimeOffset PublishedAt);
-
-record CreateProposalRequest(string Title, string? Description);
-record ProposalResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset CreatedAt);
 
 record CreateBookingRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, int PartySize);
 record BookingResponse(Guid Id, string FacilityKey, string ResidentSub, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, int PartySize);
 record UpdateBookingStatusRequest(string Status);
-record VoteResponse(Guid Id, string Title, string Description, string Status, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, bool HasVoted, List<VoteOptionResponse> Options);
-record VoteOptionResponse(Guid Id, string Label, int SortOrder, int VoteCount, bool IsMyOption);
-record CastVoteRequest(Guid OptionId);
-record CreateVoteRequest(string Title, string? Description, string[] Options, DateTimeOffset? EndsAt);
-
-record CreateAnnouncementRequest(string Title, string Body, bool PublishImmediately);
 record CreateFacilityBlockRequest(string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
 record FacilityBlockResponse(Guid Id, string FacilityKey, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Reason);
