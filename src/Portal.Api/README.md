@@ -4,6 +4,8 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 
 ## Current API surface
 
+- `GET /api/v1/memberships` — list only the authenticated user's active tenant memberships and server-assigned roles; no tenant header is accepted on this discovery route.
+
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — database connectivity readiness.
 - `GET /api/v1/cases` — list cases for the authenticated tenant.
@@ -27,7 +29,7 @@ No generic collection/CRUD endpoint is exposed.
 - `COGNITO_APP_CLIENT_ID`: Portal app client ID; access tokens must contain matching `client_id` and `token_use=access`.
 - `PORTAL_DB_CONNECTION`: Secrets Manager-injected PostgreSQL connection string for the least-privilege application role.
 
-The API requires `X-Tenant-Id` on tenant-scoped requests. It does not trust the header as proof of membership: it verifies the Cognito `sub` against active tenant membership inside the same transaction. The database RLS policies are a second enforcement boundary.
+The API requires `X-Tenant-Id` on tenant-scoped requests. The header is only a tenant selector, never proof of membership. `GET /api/v1/memberships` returns active memberships for the validated Cognito `sub`; every tenant-scoped request then rechecks that subject against the selected tenant inside the request transaction. Membership suspension takes effect on the next request. The database RLS policies are a second enforcement boundary. Cognito access tokens are validated against the configured issuer/JWKS, expiry, `token_use=access`, and exact app `client_id`; ID tokens are rejected.
 
 ## Build and run
 
