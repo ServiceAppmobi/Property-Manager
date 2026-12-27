@@ -1,108 +1,96 @@
-# Portal Zarządcy — MVP architecture
+# Portal Zarządcy — target architecture
 
-## Target shape
+## Governing decision
+
+Dynamics 365 / Dataverse is the authoritative system for all business entities and processes already managed there. The Portal is a frontend and workflow channel over Dynamics, not a second CRM. SharePoint remains the document repository linked to CRM records.
+
+PostgreSQL is optional and limited to Portal-native transactional data that has no existing Dynamics process (for example, ballots or facility reservations only after confirming CRM does not already own them), plus minimal integration checkpoints and technical audit. It must not duplicate CRM contacts, communities, properties, units, memberships, cases, statuses, assignments or history.
+
+The existing implementation in this branch still contains a standalone Cognito/PostgreSQL tenant and case model. It is prototype code, not the target architecture and must not be deployed or onboarded to customers until refactored against verified CRM metadata.
+
+## Target request flow
 
 ```text
-Browser
-  |
-  | HTTPS, Cognito Authorization Code + PKCE
+Browser / Portal UI
+  | Cognito authentication (identity only)
   v
-Existing CloudFront /portal* static frontend (unchanged)
+Portal API on dedicated ECS Fargate service
+  | validate token; map immutable subject to CRM identity
+  | resolve community/property access and business permissions from CRM
+  | authorize every requested record/action
+  +-----------------------> Dynamics 365 / Dataverse
+  |                         authoritative business data/processes
   |
-  | HTTPS to portal-api.propertiesplatform.com
-  v
-Existing ALB HTTPS listener (new host rule only; default/mobile rules unchanged)
+  +-----------------------> SharePoint / Microsoft Graph
+  |                         documents linked to authorized CRM records
   |
-  v
-Portal target group (IP targets)
-  |
-  v
-Dedicated Portal ECS Fargate service
-  |-- Portal task role (least privilege)
-  |-- CloudWatch log group
-  |-- Secrets Manager references (no plaintext credentials)
-  |-- Tenant resolver + authorization middleware
-  |-- Dynamics read-only adapter
-  |-- SharePoint read-only document adapter
-  |
-  v
-Dedicated RDS PostgreSQL (not mobile SQL Server)
+  +-----------------------> Portal PostgreSQL (only approved native transactions)
+                            no duplicate CRM master data or case workflow
 ```
 
-## Isolation boundaries
+## System ownership
 
-### Compute
+| Domain | Owner | Portal responsibility |
+|---|---|---|
+| Communities / management organizations | Dynamics 365 | Read and display authorized records |
+| Buildings, properties, units, addresses | Dynamics 365 | Read and display authorized records |
+| Owners, residents, tenants, managers, contacts | Dynamics 365 | Resolve identity and display authorized records |
+| Contact details and communication history | Dynamics 365 | Use existing CRM records/processes |
+| Cases, categories, priorities, assignments, statuses and history | Dynamics 365 | Invoke only verified existing CRM operations |
+| Business rules, queues, SLAs, approvals and automation | Dynamics 365 | Reuse; do not reproduce in Portal |
+| Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM | Access only through an authorized CRM relationship |
+| Ballots / facility bookings | To be verified | PostgreSQL only if no existing CRM process owns them |
+| Integration checkpoints / technical audit | Portal operational store | Store minimal technical state |
 
-- Separate ECR repository with immutable image tags and image scanning.
-- Separate ECS task-definition family and ECS service.
-- Separate task role and execution role; execution role pulls only the Portal image and retrieves only explicitly named Portal secrets.
-- Separate task security group. Inbound application port only from the existing ALB security group. Do not expose the container port to public CIDRs.
-- Separate CloudWatch log group with retention and encryption selected before production.
-- Deployment circuit breaker and rollback enabled.
+## Authentication and authorization
 
-### Network
+- Cognito may authenticate the user; it is not the authority for business roles or community access.
+- Map the immutable Cognito `sub` to an existing CRM identity/contact through an explicitly verified mapping. Never map by email alone.
+- Resolve community, property and unit access plus roles/permissions from Dynamics relationships and configured security rules.
+- A tenant/community identifier supplied by the browser is a selector only, never proof of access.
+- Re-check authorization on every request. Any cache must have a documented, bounded invalidation window; revoked CRM access must stop working within that window.
+- Fail closed when identity mapping, CRM authorization or record scope cannot be verified.
+- Do not use the current Portal-local membership table or UI role selector as a production authorization source.
 
-The current VPC is the default VPC and has no NAT Gateway or private subnets. The service must not inherit the mobile service's network assumptions.
+## Dynamics integration
 
-Before provisioning, choose and document one of:
-1. Private Portal task and DB subnets plus controlled outbound egress (NAT or a suitable egress proxy) for Microsoft Graph; or
-2. A constrained MVP network pattern using the existing VPC, with a dedicated task security group, public IP assignment only if necessary for outbound Graph access, strict ALB-only inbound, and a non-public DB.
+- Discover the actual Dataverse environment, tables, columns, relationships, choices, status transitions, ownership and security scope before implementing routes.
+- Inventory workflows, plugins, Power Automate flows, queues, SLAs and audit history.
+- Map each Portal screen/action to verified CRM metadata and an existing supported operation.
+- Begin read-only. Add narrowly scoped write privileges only for specific approved Portal actions, preserving CRM validation, automation and audit.
+- Do not guess logical names, fields, option values or endpoints.
 
-Option 1 is the preferred production posture. Do not change the existing ALB's VPC, listeners, default actions, or mobile target groups.
+## SharePoint integration
 
-### Database
+- Reuse existing sites, libraries, folders, content types and CRM document links.
+- Prefer Microsoft Graph `Sites.Selected` with read access only to approved sites.
+- Authorize document access through the related CRM record before requesting Graph content.
+- Never trust browser-supplied drive/item IDs alone; never expose Graph app credentials or access tokens to the browser.
 
-- New RDS PostgreSQL instance, DB subnet group, parameter group only if needed, and dedicated security group.
-- No public accessibility.
-- Encryption at rest and TLS in transit.
-- Application DB user is not the master user; use a restricted runtime role.
-- Schema migrations run separately from the web task startup.
-- Tenant-owned tables include a non-null tenant key and supporting indexes.
-- Use PostgreSQL Row-Level Security as defense in depth, with transaction-scoped tenant context; the API still enforces tenant membership and authorization.
-- Automated tests must prove that missing tenant context fails closed and one tenant cannot read/write another tenant's rows.
+## Portal operational data
 
-### Authentication and tenant resolution
+Before adding a PostgreSQL table, document why the data is Portal-native and confirm that Dynamics does not already own the entity or workflow. Use PostgreSQL only for narrowly scoped transactions such as a ballot or facility reservation if confirmed absent from CRM, and minimal technical integration state. Avoid copying CRM master data. Any projection/cache must be rebuildable, source-stamped and governed by a refresh/invalidation policy.
 
-- Dedicated Cognito User Pool and public SPA app client (no client secret).
-- Authorization Code Grant with PKCE.
-- The backend validates JWT signature/JWKS, issuer, audience/client ID, token_use and expiry.
-- Tenant membership is stored server-side. The resolver maps the authenticated subject to one or more authorized tenant memberships.
-- The client may select among memberships only after the backend confirms membership.
-- Never authorize using a browser-provided `tenantId`, URL parameter, header, or local storage value alone.
-- Roles are tenant-scoped (e.g. owner, administrator, manager, resident, auditor); a global platform-support role, if later required, must be separately controlled and audited.
+## Infrastructure boundaries
 
-### Microsoft integrations
+- AWS region: `eu-west-2`.
+- Keep the existing mobile ECS service, task definition, ECR repository, SQL Server, mobile API, Stripe integration, iOS and Android untouched.
+- Do not change the existing ALB default action, mobile host rules, listeners, security groups or CloudFront distribution as part of this design.
+- Any future Portal compute/database resources must be isolated and separately approved. No resource provisioning or production routing is authorized by this document.
+- Do not create a Canadian backend or use Canadian infrastructure.
 
-**Dynamics 365 / Dataverse**
-- Server-to-server Entra application identity.
-- Grant only the required application permission(s) and Dataverse security role.
-- Read-only scope: query/list/read only; no create, update, delete, assign, share or action privileges.
-- Store tenant/client credentials in Secrets Manager and rotate them through an approved process.
-- Keep environment URL, entity allowlist and column allowlist in non-secret configuration.
+## Release gates
 
-**SharePoint / Microsoft Graph**
-- Prefer `Sites.Selected` application permission.
-- Grant the application read access only to the explicitly approved site(s); do not use tenant-wide `Sites.Read.All` unless a documented requirement makes selected-site access impossible and the owner separately approves it.
-- Restrict document libraries/folders in the application allowlist.
-- Authorize every document request against the tenant-to-site/library mapping held server-side.
-- Do not return broad Graph drive IDs or access tokens to the browser.
-
-## Deployment gates
-
-1. Source recovered and build context confirmed.
-2. Infrastructure template validated; no production resource changes.
-3. Isolated resources created in a controlled test phase.
-4. ECS task healthy through a non-production target group/hostname.
-5. PostgreSQL connectivity and migration tests pass.
-6. Cognito sign-in, token validation and tenant membership tests pass.
-7. Dynamics read-only tests pass (write attempts are denied).
-8. SharePoint selected-site read tests pass; cross-site and cross-tenant document requests are denied.
-9. Security review and rollback plan approved.
-10. Only then add/enable the production hostname rule and onboard first customers.
+1. Recover and validate the Portal source/build context.
+2. Complete authorized Dynamics metadata and workflow discovery.
+3. Complete SharePoint structure and CRM document-link discovery.
+4. Verify immutable identity mapping and CRM-derived authorization.
+5. Produce a module-by-module mapping before implementing CRM-backed operations.
+6. Confirm each proposed PostgreSQL entity is genuinely Portal-native.
+7. Pass API, cross-community, CRM permission, document access and workflow tests.
+8. Complete security review and rollback plan.
+9. Obtain explicit approval before provisioning resources or changing production traffic.
 
 ## Explicitly out of scope
 
-- Mobile ServiceApp ECS service, task definition, ECR repository, SQL Server database and mobile API routes.
-- iOS, Android, PIX, Stripe and existing mobile payment flows.
-- Existing CloudFront distribution changes, public website changes and the existing `/portal*` frontend behavior.
-- Any write access to Dynamics or SharePoint.
+Mobile ServiceApp ECS, mobile SQL Server, mobile API, iOS, Android, PIX, mobile Stripe/payment flows, public website and existing CloudFront routing. This architecture does not authorize changes to Dynamics or SharePoint.
