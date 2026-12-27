@@ -68,6 +68,44 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 
+app.MapGet("/api/v1/memberships", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    var subject = http.User.FindFirstValue("sub");
+    if (string.IsNullOrWhiteSpace(subject)) return Results.Unauthorized();
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await using (var context = new NpgsqlCommand(
+        "SELECT set_config('app.user_sub', @subject, TRUE)", connection, transaction))
+    {
+        context.Parameters.AddWithValue("subject", subject);
+        await context.ExecuteNonQueryAsync(ct);
+    }
+
+    await using var command = new NpgsqlCommand("""
+        SELECT t.id, t.name, t.country_code, m.role
+        FROM portal_user_tenant_memberships m
+        JOIN portal_tenants t ON t.id = m.tenant_id
+        WHERE m.cognito_sub = @subject AND m.is_active = TRUE
+        ORDER BY t.name
+        """, connection, transaction);
+    command.Parameters.AddWithValue("subject", subject);
+    var memberships = new List<TenantMembershipResponse>();
+    await using (var reader = await command.ExecuteReaderAsync(ct))
+    {
+        while (await reader.ReadAsync(ct))
+            memberships.Add(new TenantMembershipResponse(
+                reader.GetGuid(0), reader.GetString(1), reader.GetString(2).Trim(),
+                reader.GetString(3)));
+    }
+    await transaction.CommitAsync(ct);
+    return Results.Ok(memberships);
+}).RequireAuthorization();
+
+
 api.MapGet("/cases", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
@@ -612,6 +650,7 @@ static async Task<string?> ResolveMembership(
     return (string?)await command.ExecuteScalarAsync(ct);
 }
 
+record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
 record CreateCaseRequest(string Title);
 record CaseResponse(Guid Id, string Reference, string Title, string Status, DateTimeOffset CreatedAt);
 record AnnouncementResponse(Guid Id, string Title, string Body, DateTimeOffset PublishedAt);
