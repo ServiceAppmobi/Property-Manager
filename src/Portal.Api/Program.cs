@@ -300,8 +300,8 @@ api.MapGet("/bookings", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
-        return Results.Forbid();
+    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    if (role is null) return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
         SELECT id, facility_key, resident_sub, starts_at, ends_at, status, party_size
@@ -313,7 +313,6 @@ api.MapGet("/bookings", async (
         """, connection, transaction);
     command.Parameters.AddWithValue("tenant_id", tenantId);
     command.Parameters.AddWithValue("subject", subject);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
     command.Parameters.AddWithValue("can_manage", role is "manager" or "board" or "security");
     var bookings = new List<BookingResponse>();
     await using (var reader = await command.ExecuteReaderAsync(ct))
