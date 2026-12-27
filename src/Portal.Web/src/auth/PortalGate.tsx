@@ -176,7 +176,7 @@ export default function PortalGate() {
                 {area.capacity!==null&&<p className="mt-1 text-slate-500">Pojemność: {area.capacity} osób</p>}
                 {(selected.role==="manager"||selected.role==="board")&&<div className="mt-2 flex flex-wrap gap-3">
                   <button type="button" onClick={()=>{setCommonAreaId(area.id);setCommonAreaName(area.name);setCommonAreaDescription(area.description);setCommonAreaCapacity(area.capacity===null?"":String(area.capacity));setCommonAreaRequireApproval(area.requireApproval);}} className="text-blue-700 underline">Edytuj</button>
-                  <button type="button" onClick={()=>toggleCommonArea(area)} className="text-blue-700 underline">{area.isActive?"Dezaktywuj":"Aktywuj"}</button>
+                  {area.isActive?<button type="button" onClick={()=>deactivateCommonArea(area.id)} className="text-red-700 underline">Archiwizuj</button>:<button type="button" onClick={()=>toggleCommonArea(area)} className="text-blue-700 underline">Aktywuj</button>}
                   
                 </div>}
               </article>)}
