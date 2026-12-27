@@ -39,7 +39,7 @@ Portal API on dedicated ECS Fargate service
 | Cases, categories, priorities, assignments, statuses and history | Dynamics 365 | Invoke only verified existing CRM operations |
 | Business rules, queues, SLAs, approvals and automation | Dynamics 365 | Reuse; do not reproduce in Portal |
 | Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM | Access only through an authorized CRM relationship |
-| Common-area management and reservations | Portal-native scope outside CRM | PostgreSQL operational records for calendars, availability, closures, conflicts and reservation history |
+| Common-area management and reservations | Portal-native scope outside CRM | PostgreSQL operational records for calendars, availability, booking rules, closures, conflicts and reservation history |
 | Integration checkpoints / technical audit | Portal operational store | Store minimal technical state |
 
 ## Authentication and authorization
