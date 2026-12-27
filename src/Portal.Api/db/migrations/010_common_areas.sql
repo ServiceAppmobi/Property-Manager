@@ -25,6 +25,8 @@ CREATE POLICY portal_common_areas_tenant_boundary
 
 CREATE INDEX IF NOT EXISTS ix_portal_common_areas_tenant_active_name
     ON portal_common_areas (tenant_id, is_active, name);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_portal_common_areas_tenant_name_ci
+    ON portal_common_areas (tenant_id, lower(name));
 
 -- Only the runtime operations used by the typed common-area API are granted.
 GRANT SELECT, INSERT, UPDATE, DELETE ON portal_common_areas TO portal_app;
