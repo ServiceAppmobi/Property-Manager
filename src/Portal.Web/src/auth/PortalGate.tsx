@@ -7,6 +7,9 @@ export default function PortalGate() {
   const [password,setPassword]=useState("");
   const [code,setCode]=useState("");
   const [challenge,setChallenge]=useState(false);
+  const [newPasswordRequired,setNewPasswordRequired]=useState(false);
+  const [newPassword,setNewPassword]=useState("");
+  const [confirmNewPassword,setConfirmNewPassword]=useState("");
   const [identity,setIdentity]=useState<PortalIdentity|null>(null);
   const [selected,setSelected]=useState<PortalMembership|null>(null);
   const [busy,setBusy]=useState(false);
@@ -36,6 +39,7 @@ export default function PortalGate() {
       const result=await portalSignIn(email,password);
       if(result.isSignedIn) await refreshMemberships();
       else if(result.nextStep.signInStep==="CONFIRM_SIGN_IN_WITH_SMS_CODE" || result.nextStep.signInStep==="CONFIRM_SIGN_IN_WITH_EMAIL_CODE" || result.nextStep.signInStep==="CONFIRM_SIGN_IN_WITH_TOTP_CODE") setChallenge(true);
+      else if(result.nextStep.signInStep==="CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") setNewPasswordRequired(true);
       else setError("Konto wymaga dodatkowego kroku weryfikacji, którego ten ekran jeszcze nie obsługuje.");
     } catch(err){setError(err instanceof Error?err.message:"Nie udało się zalogować.");}
     finally{setBusy(false);}
@@ -44,6 +48,18 @@ export default function PortalGate() {
     e.preventDefault(); setBusy(true); setError(null);
     try {const result=await portalConfirmSignIn(code); if(result.isSignedIn) await refreshMemberships(); else setError("Wymagany jest kolejny etap weryfikacji.");}
     catch(err){setError(err instanceof Error?err.message:"Nieprawidłowy kod.");}
+    finally{setBusy(false);}
+  }
+  async function submitNewPassword(e:React.FormEvent){
+    e.preventDefault();
+    if(newPassword!==confirmNewPassword){setError("Nowe hasła nie są identyczne.");return;}
+    if(newPassword.length<12){setError("Nowe hasło musi mieć co najmniej 12 znaków.");return;}
+    setBusy(true);setError(null);
+    try {
+      const result=await portalConfirmSignIn(newPassword);
+      if(result.isSignedIn){setNewPasswordRequired(false);setNewPassword("");setConfirmNewPassword("");await refreshMemberships();}
+      else setError("Hasło zostało przyjęte, ale konto wymaga jeszcze dodatkowego kroku weryfikacji.");
+    } catch(err){setError(err instanceof Error?err.message:"Nie udało się ustawić nowego hasła.");}
     finally{setBusy(false);}
   }
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
@@ -69,7 +85,7 @@ export default function PortalGate() {
     try{await client.createProposal({title:proposalTitle.trim()});setProposalTitle("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć propozycji.");}
   }
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setChallenge(false);setCases([]);setAnnouncements([]);setProposals([]);setBookings([]);setVotes([]);setBlocks([]);}
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCases([]);setAnnouncements([]);setProposals([]);setBookings([]);setVotes([]);setBlocks([]);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
     <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
@@ -105,6 +121,11 @@ export default function PortalGate() {
       </div> : challenge ? <form onSubmit={submitCode} className="mt-6 grid gap-3">
         <label className="text-sm font-medium">Kod weryfikacyjny<input autoComplete="one-time-code" value={code} onChange={e=>setCode(e.target.value)} className="input mt-1" required /></label>
         <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Weryfikuję…":"Potwierdź kod"}</button>
+      </form> : newPasswordRequired ? <form onSubmit={submitNewPassword} className="mt-6 grid gap-3">
+        <p className="text-sm text-slate-600">Administrator wymaga ustawienia nowego hasła przed pierwszym logowaniem.</p>
+        <label className="text-sm font-medium">Nowe hasło<input type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} minLength={12} className="input mt-1" required /></label>
+        <label className="text-sm font-medium">Powtórz nowe hasło<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} minLength={12} className="input mt-1" required /></label>
+        <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Zapisuję…":"Ustaw nowe hasło"}</button>
       </form> : <form onSubmit={submitSignIn} className="mt-6 grid gap-3">
         <label className="text-sm font-medium">Adres e-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className="input mt-1" required /></label>
         <label className="text-sm font-medium">Hasło<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="input mt-1" required /></label>
