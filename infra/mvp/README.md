@@ -1,36 +1,44 @@
-# Portal Zarządcy — isolated MVP infrastructure
+# Portal Zarządcy — isolated MVP workstream
 
-This folder is the infrastructure workstream for the Portal Zarządcy MVP. It is intentionally separate from the existing ServiceApp mobile backend and from the public website.
+This folder documents the Portal Zarządcy workstream. It is separate from the ServiceApp mobile application and public website.
 
-## Guardrails
+## Non-negotiable system boundaries
 
+- Dynamics 365 / Dataverse is the authoritative source for business information and processes already defined there. The Portal is a frontend/workflow channel, not a parallel CRM.
+- SharePoint remains the document repository linked to CRM records. Reuse its existing sites, libraries and CRM links.
+- PostgreSQL is allowed only for confirmed Portal-native transactions (for example ballots or facility reservations only if no CRM process owns them) and minimal integration/technical audit state. Do not duplicate CRM contacts, communities, properties, units, memberships, cases, statuses or history.
+- Cognito may authenticate users but must not define business roles or community access. Resolve immutable Cognito subject to CRM identity and CRM-authoritative permissions; fail closed if unresolved.
+- Financial transactions for the Portal belong to the Hexagon DSD Ltd Stripe account, not SERVICEAPP S.L. No payment integration is authorized by this infrastructure work.
+- Rollout planning: Brazil and Mexico first, then the wider Americas. Do not create or use a Canadian backend.
 - AWS region: `eu-west-2` (London).
-- Keep the existing mobile ECS service, task definition, ECR repository, SQL Server RDS instance, Stripe integration, iOS and Android untouched.
-- Do not change the default actions or existing host rules on the production Application Load Balancer.
-- Do not change the existing CloudFront distribution or the `/portal*` static-frontend behavior while preparing the API.
-- Portal API must have its own ECS service, task-definition family, ECR repository, security group, log group, IAM task role and PostgreSQL database.
-- No database or API credentials in Git, build logs, or chat.
-- Dynamics integration is read-only. SharePoint access is restricted to explicitly selected sites and read-only permissions.
-- Tenant identity is resolved and authorized by the backend. A tenant ID supplied by the browser is never an authorization decision.
-- Provisioning and production traffic changes are separate approval gates. The current branch contains documentation and CloudFormation templates only; it creates no AWS resources.
+
+## Protected existing systems
+
+Do not modify the mobile ECS service, mobile task definition, mobile ECR repository, mobile SQL Server database, mobile API, mobile Stripe/payment flows, iOS, Android, or public website. Do not change existing ALB mobile/default routing or CloudFront behavior.
+
+## Current implementation warning
+
+The current branch includes a standalone Cognito/PostgreSQL tenant and case implementation. This is prototype work only and is not aligned with the Dynamics-first target until refactored using verified CRM metadata. Do not deploy it or onboard customers using its local tenant, membership or case tables as business authority.
+
+No AWS resources have been created or changed by this workstream. CloudFormation files are drafts; validation is not deployment approval. Provisioning, recurring spend and production traffic changes require separate explicit approval.
 
 ## Work sequence
 
-1. **Infrastructure discovery and design** — completed read-only inventory; see [discovery](discovery.md) and [architecture](architecture.md).
-2. **Isolated IaC baseline** — first CloudFormation templates created and parsed successfully by AWS `ValidateTemplate`: [networking.yaml](networking.yaml), [database.yaml](database.yaml), [compute.yaml](compute.yaml). No resources deployed.
-3. **Load Balancer compatibility** — verified safe reuse; add only a dedicated host-header rule and target group after the Portal service is healthy; never alter mobile/default routing. See [load-balancer-assessment.md](load-balancer-assessment.md).
-4. **Authentication and tenant boundary** — design documented in [tenant-data-model.md](tenant-data-model.md); Cognito User Pool/app client and backend JWT validation still to implement.
-5. **Microsoft integrations** — least-privilege model documented in [integration-permissions.md](integration-permissions.md); actual Entra permissions and site mappings still to configure.
-6. **Security verification** — test matrix written in [security-test-matrix.md](security-test-matrix.md); automated tests still to implement and run.
-7. **First-customer release gate** — only after tests pass, configure production hostname/routing and onboard the first customer.
+1. **Read-only infrastructure/source discovery** — recorded in [discovery.md](discovery.md), [source-audit.md](source-audit.md) and [load-balancer-assessment.md](load-balancer-assessment.md).
+2. **Target architecture decision** — Dynamics authority, SharePoint documents and narrow Portal-native operational storage documented in [dynamics-central-system-decision.md](dynamics-central-system-decision.md) and [architecture.md](architecture.md).
+3. **CRM and SharePoint metadata discovery** — blocked until authorized Dynamics metadata and SharePoint relationship information are available. Do not guess logical names, fields, processes or roles. Use [dynamics-mapping-template.md](dynamics-mapping-template.md) to record verified mappings.
+4. **Refactor prototype authorization/data model** — replace local business membership and CRM-owned case authority with CRM-derived identity, access and operations. Keep only confirmed Portal-native transactions in PostgreSQL.
+5. **API/UI mapping** — map each screen/action to a verified CRM read/command, SharePoint document relation or approved Portal-native transaction.
+6. **Security and integration tests** — verify cross-community denial, CRM role revocation, SharePoint record-level access and existing CRM workflow behavior.
+7. **Infrastructure approval and deployment** — only after the above gates and separate explicit approval.
 
 ## Acceptance criteria
 
-- Portal ECS tasks cannot be reached directly from the public internet; only the approved ALB listener path can reach the service.
-- Portal ECS task role cannot read mobile secrets or mobile data.
-- Portal database is a separate PostgreSQL instance, not the existing mobile SQL Server.
-- PostgreSQL is not publicly accessible; inbound DB traffic is allowed only from the Portal ECS security group.
-- Every tenant-owned query and document operation is scoped using a server-validated tenant membership.
-- Cross-tenant record and SharePoint document requests are denied and covered by automated tests.
-- Dynamics and SharePoint access tokens are obtained server-side; no Microsoft client secret reaches the browser.
-- No production routing is changed before the release gate is explicitly approved.
+- No duplicate CRM master data or CRM-owned case lifecycle exists in Portal PostgreSQL.
+- Cognito subject is mapped to a CRM identity without email-only matching.
+- Community/property/unit access and business permissions come from CRM.
+- Documents are accessed through authorized CRM relationships and existing SharePoint locations.
+- PostgreSQL contains only approved Portal-native transaction and technical integration state.
+- Cross-community and unapproved-write tests pass.
+- Existing mobile and public systems remain untouched.
+- No AWS provisioning or production routing change occurs without explicit approval.
