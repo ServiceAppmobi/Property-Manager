@@ -355,10 +355,11 @@ api.MapPost("/bookings", async (
     if (role is null) return Results.Forbid();
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
+    var facilityKey = request.FacilityKey.Trim();
     await using (var lockCommand = new NpgsqlCommand(
         "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))", connection, transaction))
     {
-        lockCommand.Parameters.AddWithValue("lock_key", $"{tenantId}:{request.FacilityKey}");
+        lockCommand.Parameters.AddWithValue("lock_key", $"{tenantId}:{facilityKey}");
         await lockCommand.ExecuteNonQueryAsync(ct);
     }
 
@@ -391,7 +392,7 @@ api.MapPost("/bookings", async (
         """, connection, transaction);
     command.Parameters.AddWithValue("id", id);
     command.Parameters.AddWithValue("tenant_id", tenantId);
-    command.Parameters.AddWithValue("facility", request.FacilityKey.Trim());
+    command.Parameters.AddWithValue("facility", facilityKey);
     command.Parameters.AddWithValue("subject", subject);
     command.Parameters.AddWithValue("starts_at", request.StartsAt);
     command.Parameters.AddWithValue("ends_at", request.EndsAt);
@@ -400,7 +401,7 @@ api.MapPost("/bookings", async (
     await transaction.CommitAsync(ct);
     return Results.Created($"/api/v1/bookings/{id}", new
     {
-        id, facilityKey = request.FacilityKey.Trim(), startsAt = request.StartsAt,
+        id, facilityKey, startsAt = request.StartsAt,
         endsAt = request.EndsAt, status = "pending"
     });
 });
