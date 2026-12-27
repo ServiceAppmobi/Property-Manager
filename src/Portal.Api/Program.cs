@@ -582,6 +582,24 @@ api.MapPost("/bookings", async (
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
     var facilityKey = request.FacilityKey.Trim();
+    object? capacityValue;
+    await using (var facilityCommand = new NpgsqlCommand("""
+        SELECT capacity FROM portal_common_areas
+        WHERE tenant_id = @tenant_id AND name = @name AND is_active = TRUE
+        """, connection, transaction))
+    {
+        facilityCommand.Parameters.AddWithValue("tenant_id", tenantId);
+        facilityCommand.Parameters.AddWithValue("name", facilityKey);
+        capacityValue = await facilityCommand.ExecuteScalarAsync(ct);
+    }
+    if (capacityValue is null)
+        return Results.NotFound(new { error = "The selected common area is not active or does not exist." });
+    if (capacityValue is not DBNull && request.PartySize > Convert.ToInt32(capacityValue))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["partySize"] = ["The requested party size exceeds this common area's capacity."]
+        });
+
     await using (var lockCommand = new NpgsqlCommand(
         "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))", connection, transaction))
     {
@@ -958,6 +976,19 @@ api.MapPost("/facility-blocks", async (
     if (role is not ("manager" or "security")) return Results.Forbid();
 
     var facilityKey = request.FacilityKey.Trim();
+    await using (var facilityCommand = new NpgsqlCommand("""
+        SELECT EXISTS (
+            SELECT 1 FROM portal_common_areas
+            WHERE tenant_id = @tenant_id AND name = @name AND is_active = TRUE
+        )
+        """, connection, transaction))
+    {
+        facilityCommand.Parameters.AddWithValue("tenant_id", tenantId);
+        facilityCommand.Parameters.AddWithValue("name", facilityKey);
+        if (!((bool)(await facilityCommand.ExecuteScalarAsync(ct) ?? false)))
+            return Results.NotFound(new { error = "The selected common area is not active or does not exist." });
+    }
+
     // Serialize closure creation with booking creation for this tenant/facility.
     await using (var lockCommand = new NpgsqlCommand(
         "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))", connection, transaction))
