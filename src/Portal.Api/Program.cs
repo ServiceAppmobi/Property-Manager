@@ -677,6 +677,18 @@ api.MapPost("/bookings", async (
     command.Parameters.AddWithValue("status", bookingStatus);
     command.Parameters.AddWithValue("party_size", request.PartySize);
     await command.ExecuteNonQueryAsync(ct);
+    await using (var audit = new NpgsqlCommand("""
+        INSERT INTO portal_booking_status_history
+          (tenant_id, booking_id, previous_status, new_status, changed_by_sub)
+        VALUES (@tenant_id, @booking_id, NULL, @new_status, @subject)
+        """, connection, transaction))
+    {
+        audit.Parameters.AddWithValue("tenant_id", tenantId);
+        audit.Parameters.AddWithValue("booking_id", id);
+        audit.Parameters.AddWithValue("new_status", bookingStatus);
+        audit.Parameters.AddWithValue("subject", subject);
+        await audit.ExecuteNonQueryAsync(ct);
+    }
     await transaction.CommitAsync(ct);
     return Results.Created($"/api/v1/bookings/{id}", new
     {
@@ -711,24 +723,54 @@ api.MapPost("/bookings/{bookingId:guid}/status", async (
     if (request.Status == "cancelled" && !canCancelOwn)
         return Results.Forbid();
 
-    await using var command = new NpgsqlCommand("""
-        UPDATE portal_bookings
-        SET status = @status
+    // Serialize lifecycle changes so concurrent transitions cannot overwrite
+    // one another and the audit row records the actual previous state.
+    string? previousStatus;
+    await using (var readCurrent = new NpgsqlCommand("""
+        SELECT status FROM portal_bookings
         WHERE id = @id AND tenant_id = @tenant_id
           AND (
-            (@status IN ('approved','rejected') AND status = 'pending')
-            OR (@status = 'cancelled' AND status IN ('pending','approved')
+            (@requested_status IN ('approved','rejected') AND status = 'pending')
+            OR (@requested_status = 'cancelled' AND status IN ('pending','approved')
                 AND (@can_cancel_any = TRUE OR resident_sub = @subject))
           )
-        """, connection, transaction);
-    command.Parameters.AddWithValue("status", request.Status);
-    command.Parameters.AddWithValue("id", bookingId);
-    command.Parameters.AddWithValue("tenant_id", tenantId);
-    command.Parameters.AddWithValue("can_cancel_any", canCancelAny);
-    command.Parameters.AddWithValue("subject", subject);
-    var changed = await command.ExecuteNonQueryAsync(ct);
-    if (changed == 0)
+        FOR UPDATE
+        """, connection, transaction))
+    {
+        readCurrent.Parameters.AddWithValue("id", bookingId);
+        readCurrent.Parameters.AddWithValue("tenant_id", tenantId);
+        readCurrent.Parameters.AddWithValue("requested_status", request.Status);
+        readCurrent.Parameters.AddWithValue("can_cancel_any", canCancelAny);
+        readCurrent.Parameters.AddWithValue("subject", subject);
+        previousStatus = (string?)await readCurrent.ExecuteScalarAsync(ct);
+    }
+    if (previousStatus is null)
         return Results.Conflict(new { error = "Booking not found or its current status does not allow this transition." });
+
+    await using (var update = new NpgsqlCommand("""
+        UPDATE portal_bookings SET status = @status
+        WHERE id = @id AND tenant_id = @tenant_id
+        """, connection, transaction))
+    {
+        update.Parameters.AddWithValue("status", request.Status);
+        update.Parameters.AddWithValue("id", bookingId);
+        update.Parameters.AddWithValue("tenant_id", tenantId);
+        await update.ExecuteNonQueryAsync(ct);
+    }
+
+    await using (var audit = new NpgsqlCommand("""
+        INSERT INTO portal_booking_status_history
+          (tenant_id, booking_id, previous_status, new_status, changed_by_sub)
+        VALUES (@tenant_id, @booking_id, @previous_status, @new_status, @subject)
+        """, connection, transaction))
+    {
+        audit.Parameters.AddWithValue("tenant_id", tenantId);
+        audit.Parameters.AddWithValue("booking_id", bookingId);
+        audit.Parameters.AddWithValue("previous_status", previousStatus);
+        audit.Parameters.AddWithValue("new_status", request.Status);
+        audit.Parameters.AddWithValue("subject", subject);
+        await audit.ExecuteNonQueryAsync(ct);
+    }
 
     await transaction.CommitAsync(ct);
     return Results.Ok(new { id = bookingId, status = request.Status });
