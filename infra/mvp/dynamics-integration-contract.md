@@ -46,7 +46,8 @@ The current MVP contains local prototype routes/tables for memberships, cases, a
 
 - Portal booking, availability and facility operations are in the correct ownership domain, but the current implementation must be audited for completeness, authorization, common-area modelling and auditability.
 - Local membership, case, announcement, proposal and voting records are not authoritative CRM records and must not be presented as such.
-- Do not blindly drop existing tables or data. Retain/refine Portal-owned reservation data; isolate or retire CRM-owned prototype data through a reviewed migration.
+- Preserve every existing CRM-related API endpoint, DTO and frontend client contract. Do not delete, rename, disable or alter these contracts unless explicitly requested. Keeping a compatibility contract does not make its local prototype data authoritative CRM data, and does not authorize a new Dataverse integration.
+- Do not blindly drop existing tables or data. Retain/refine Portal-owned reservation data; any future treatment of CRM-owned prototype data requires a separately reviewed migration and must not remove the existing API contracts.
 
 ## Release gate
 
