@@ -42,28 +42,6 @@ Parameters:
     Type: String
     MinLength: 1
     Description: Immutable ECR image URI built from the verified Portal API source.
-  TaskCpu:
-    Type: String
-    Default: '512'
-    AllowedValues:
-      - '256'
-      - '512'
-      - '1024'
-      - '2048'
-      - '4096'
-  TaskMemory:
-    Type: String
-    Default: '1024'
-    AllowedValues:
-      - '512'
-      - '1024'
-      - '2048'
-      - '3072'
-      - '4096'
-      - '5120'
-      - '6144'
-      - '7168'
-      - '8192'
 
 Resources:
   PortalApiRepository:
@@ -167,7 +145,6 @@ Resources:
   PortalApiTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
-      Name: !Sub '${AWS::StackName}-portal-api'
       VpcId: !Ref VpcId
       TargetType: ip
       Protocol: HTTP
@@ -190,8 +167,8 @@ Resources:
     Type: AWS::ECS::TaskDefinition
     Properties:
       Family: !Sub '${AWS::StackName}-portal-api'
-      Cpu: !Ref TaskCpu
-      Memory: !Ref TaskMemory
+      Cpu: '512'
+      Memory: '1024'
       NetworkMode: awsvpc
       RequiresCompatibilities:
         - FARGATE
