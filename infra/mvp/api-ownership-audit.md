@@ -19,10 +19,10 @@ Dataverse/API integration is deferred. Resident documents remain managed in CRM 
 | `/announcements` | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
 | `/proposals` | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
 | `/votes`, ballots and options | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
-| `/bookings`, `portal_bookings` | Portal | Implemented first slice: create/list/status lifecycle; continue hardening |
+| `/bookings`, `portal_bookings` | Portal | Create/list/status lifecycle plus transactional, append-only status history and authorized history endpoint; continue hardening |
 | `/facility-blocks`, `portal_facility_blocks` | Portal | Implemented first slice: create/list/delete time blocks; continue hardening |
 | Common-area/facility inventory and configuration | Portal | First slice implemented: tenant-scoped list/create/update/deactivate API and manager/board UI; name, description, capacity and reservation-approval policy. Further operational settings remain to be specified. |
-| Reservation calendars, approvals, cancellations and audit history | Portal | First slice implemented: create/list bookings, approve/reject/cancel, overlap checks, capacity enforcement and seven-day calendar UI. Audit trail and full calendar configuration still require verification. |
+| Reservation calendars, approvals, cancellations and audit history | Portal | First slice implemented: create/list bookings, approve/reject/cancel, overlap checks, capacity enforcement and seven-day calendar UI. Transactional audit history is implemented with tenant RLS and a resident/manager-authorized history view; calendar/time-zone configuration still requires verification. |
 | Resident documents and file links | Dynamics CRM | No Portal document API or SharePoint integration |
 
 ## Safety and completeness findings
@@ -45,4 +45,4 @@ Dataverse/API integration is deferred. Resident documents remain managed in CRM 
 
 ## Release status
 
-The current branch now has a first functional Portal-owned slice for common areas, bookings, approval/cancellation, a seven-day calendar and facility blocks. Existing CRM API routes and client contracts are retained. This is not production-ready: complete common-area settings, calendar/time-zone rules, audit history, access provisioning and end-to-end authorization still require work and verification. No production runtime has been changed or deployed.
+The current branch now has a first functional Portal-owned slice for common areas, bookings, approval/cancellation, a seven-day calendar and facility blocks. Existing CRM API routes and client contracts are retained. This is not production-ready: complete common-area settings, calendar/time-zone rules, access provisioning and end-to-end authorization still require work and verification. No production runtime has been changed or deployed.
