@@ -18,12 +18,12 @@ Record the Dataverse environment URL and export/source of metadata, the date ins
 | Cases: create / update / assign / close | TBD | TBD | TBD | TBD | TBD | CRM command; verify existing process |
 | Announcements / notices | TBD | TBD | TBD | TBD | TBD | CRM or existing content process; verify |
 | Proposals / resolutions | TBD | TBD | TBD | TBD | TBD | CRM or Portal-native; verify |
-| Votes / ballots | TBD | TBD | TBD | TBD | TBD | Portal-native only if CRM has no process |
-| Facility bookings / closures | TBD | TBD | TBD | TBD | TBD | Portal-native only if CRM has no process |
+| Votes / ballots | TBD | TBD | TBD | TBD | TBD | Classify with the relevant community process; do not assume Portal-native |
+| Common-area management / reservations / closures | N/A unless CRM relationship is required | Portal operational fields TBD | Portal reservation workflow | CRM-derived community/user permissions | N/A unless a CRM-linked document exists | Portal-native PostgreSQL |
 | Account / financial settings | TBD | TBD | TBD | TBD | TBD | CRM read/command; payment scope separately approved |
 | Messages / communication history | TBD | TBD | TBD | TBD | TBD | CRM read/command; reuse existing history |
 | Video conferences | TBD | TBD | TBD | TBD | TBD | Verify existing provider/process |
-| Documents / contracts / minutes / photos | CRM record relation TBD | TBD | Existing SharePoint link/process TBD | CRM record access + selected-site read | Site/library/folder TBD | SharePoint read |
+| Resident documents and attachments | Dynamics record/table TBD | CRM document metadata and relationships TBD | Existing CRM document process TBD | CRM record permissions | Existing SharePoint location linked from CRM | CRM-managed process; SharePoint file access |
 
 ## Per-operation approval checklist
 
