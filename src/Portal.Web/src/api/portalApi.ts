@@ -69,6 +69,8 @@ export interface CreateBooking {
   partySize: number;
 }
 
+export interface CreateCase { title: string; }
+
 export interface CreateProposal {
   title: string;
   description?: string;
@@ -147,6 +149,10 @@ export class PortalApiClient {
 
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
+  }
+
+  createCase(input: CreateCase): Promise<unknown> {
+    return this.request("/api/v1/cases", { method: "POST", body: JSON.stringify(input) });
   }
 
   listCases(): Promise<CaseItem[]> {
