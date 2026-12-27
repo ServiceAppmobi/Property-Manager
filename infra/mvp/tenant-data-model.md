@@ -35,8 +35,8 @@ This document defines the target model, not a deployed schema. The current branc
 | Business memberships / roles / access | Dynamics | Do not duplicate as authority |
 | Cases / status / priority / assignment / history | Dynamics | Do not duplicate |
 | CRM workflows / SLAs / approvals / queues | Dynamics | Do not reproduce |
-| Documents / contracts / attachments | SharePoint linked to CRM | Store no duplicate document repository |
-| Common-area management and reservations | Outside existing CRM scope | Store operational calendars, availability, closures, conflicts and reservation history |
+| Resident document records, relationships and processes | Dynamics 365; physical files in existing SharePoint | Do not duplicate CRM records or files; access through CRM links |
+| Common-area management and reservations | Outside existing CRM scope | Store calendars, availability, booking rules, closures, conflicts and reservation history |
 | Facility reservations / closures | Portal-native common-area domain | Store operational calendars, availability, closures, conflicts and reservation history |
 | Integration checkpoints / minimal technical audit | Portal | Allowed, minimize and define retention |
 
