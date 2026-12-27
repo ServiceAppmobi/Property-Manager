@@ -15,9 +15,11 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `POST /api/v1/proposals` — submit a tenant proposal (manager, board, or resident).
 - `GET /api/v1/bookings` — list the caller's bookings; manager, board, and security roles can view tenant bookings.
 - `POST /api/v1/bookings` — request a facility booking, with overlap checks against bookings and facility blocks.
+- `POST /api/v1/bookings/{bookingId}/status` — approve/reject pending requests (manager, board, security) or cancel an eligible request (resident for own booking; manager/board for tenant bookings).
 - `GET /api/v1/facility-blocks` — list future facility closures.
 - `POST /api/v1/facility-blocks` — create a closure (manager or security role).
 - `GET /api/v1/votes` — list tenant polls and their options.
+- `POST /api/v1/votes` — create and immediately open a poll with 2–8 unique options (manager or board only).
 - `POST /api/v1/votes/{voteId}/ballots` — cast one ballot per user for an open poll.
 
 No generic collection/CRUD endpoint is exposed.
@@ -39,7 +41,7 @@ database suites:
 - `tests/postgres-rls.sql` checks isolated RLS behavior, including missing
   tenant context, cross-tenant reads/inserts, self-scoped membership reads,
   and transaction-local context cleanup.
-- `tests/postgres-schema-integration.sql` applies migrations 001–006 in order,
+- `tests/postgres-schema-integration.sql` applies migrations 001–008 in order,
   checks runtime-role grants, validates announcement publication constraints,
   and exercises the actual migration-created RLS policies against synthetic
   tenants A and B.
@@ -77,8 +79,9 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 6. `db/migrations/005_nullable_announcement_publication.sql`
 7. `db/migrations/006_announcement_publication_consistency.sql`
 8. `db/migrations/007_facility_overlap_indexes.sql`
+9. `db/migrations/008_vote_creation_grants.sql`
 
-Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
+Migration 006 normalizes legacy draft timestamps and adds a database constraint so a published announcement always has a publication timestamp and a draft never does. Migration 007 adds partial/composite indexes for the tenant/facility/time overlap checks used by booking and closure creation. Migration 008 grants the runtime role insert-only access to polls and options; the API limits poll creation to manager and board roles. The API's announcement read query also excludes any invalid/null publication timestamp defensively.
 
 The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
