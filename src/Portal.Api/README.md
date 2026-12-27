@@ -9,6 +9,8 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `GET /api/v1/cases` — list cases for the authenticated tenant.
 - `POST /api/v1/cases` — create a case (manager or board role).
 - `GET /api/v1/announcements` — list published tenant announcements.
+- `GET /api/v1/proposals` — list tenant proposals.
+- `POST /api/v1/proposals` — submit a tenant proposal (manager, board, or resident).
 
 No generic collection/CRUD endpoint is exposed.
 
@@ -33,7 +35,14 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 ## Important deployment gates
 
 - Do not deploy until the Cognito pool/client and app DB role are created and verified.
-- Apply the SQL migration using a migration/owner identity, never the runtime application identity.
+- Apply SQL migrations in order using a dedicated migration/owner identity, never the runtime application identity:
+
+1. `db/migrations/001_initial_tenant_schema.sql`
+2. `db/migrations/002_portal_domain_schema.sql`
+3. Provision the `portal_app` login/credential through the approved AWS credential process.
+4. `db/migrations/003_runtime_role_grants.sql`
+
+The grants file intentionally enables only the endpoints currently implemented; remaining domain tables have no runtime grants.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
 - Never inject the PostgreSQL master credential into this service.
 - Configure the ALB health check to `/health/ready` after confirming the container port (8080).
