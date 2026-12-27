@@ -17,10 +17,10 @@ No CRM credentials were read or changed. No Dataverse metadata was available thr
 | Resident cases and their statuses, categories, priorities, assignments and history, where configured | Dynamics 365 |
 | Existing business rules, queues, SLAs and approval processes | Dynamics 365 |
 | Documents, contracts, minutes, photos and attachments | SharePoint, linked to CRM records |
-| Ballots and facility booking transactions, only if no existing CRM process owns them | Portal operational store |
+| Common-area management and reservations (calendars, availability, closures, booking conflicts, reservation lifecycle) | Portal operational store |
 | Technical integration checkpoints and minimal operational audit | Portal operational store |
 
-PostgreSQL must not become a second source of truth for CRM-owned people, communities, properties, units, memberships, cases or business statuses. Any cache must be a rebuildable, source-stamped projection with a defined refresh and invalidation policy.
+PostgreSQL must not become a second source of truth for communities, buildings, apartments/units, owners, residents, resident documents, CRM memberships/permissions, cases or any other community/property-management process. Its business scope is limited to common-area management and reservations: calendars, availability, booking rules, closures, conflict prevention and reservation history. Physical documents remain in the existing SharePoint repository; CRM owns document records, links and workflows. Any cache must be a rebuildable, source-stamped projection with a defined refresh and invalidation policy.
 
 ## Identity and authorization
 
@@ -54,7 +54,7 @@ This decision does not authorize changes to the existing Dynamics CRM, SharePoin
 
 ## Required mapping artifact
 
-For every Portal module, document:
+Map CRM-backed community, building, apartment, resident and resident-document screens to the existing Dynamics records, relationships, permissions and processes. Map common-area management and reservation functions to the Portal operational store. For every Portal module, document:
 - Portal screen and user action
 - Existing Dynamics table and column logical names
 - Relationships and lookup targets
