@@ -28,8 +28,9 @@ No generic collection/CRUD endpoint is exposed.
 - `COGNITO_AUTHORITY`: exact Cognito User Pool issuer URL.
 - `COGNITO_APP_CLIENT_ID`: Portal app client ID; access tokens must contain matching `client_id` and `token_use=access`.
 - `PORTAL_DB_CONNECTION`: Secrets Manager-injected PostgreSQL connection string for the least-privilege application role.
+- `PORTAL_WEB_ORIGIN`: exact HTTPS origin of the deployed Portal UI (scheme + host, no path); CORS allows only this origin and the required API headers/methods.
 
-The API requires `X-Tenant-Id` on tenant-scoped requests. The header is only a tenant selector, never proof of membership. `GET /api/v1/memberships` returns active memberships for the validated Cognito `sub`; every tenant-scoped request then rechecks that subject against the selected tenant inside the request transaction. Membership suspension takes effect on the next request. The database RLS policies are a second enforcement boundary. Cognito access tokens are validated against the configured issuer/JWKS, expiry, `token_use=access`, and exact app `client_id`; ID tokens are rejected.
+The API requires a configured exact `PORTAL_WEB_ORIGIN`; it does not use wildcard CORS. The API requires `X-Tenant-Id` on tenant-scoped requests. The header is only a tenant selector, never proof of membership. `GET /api/v1/memberships` returns active memberships for the validated Cognito `sub`; every tenant-scoped request then rechecks that subject against the selected tenant inside the request transaction. Membership suspension takes effect on the next request. The database RLS policies are a second enforcement boundary. Cognito access tokens are validated against the configured issuer/JWKS, expiry, `token_use=access`, and exact app `client_id`; ID tokens are rejected.
 
 ## Build and run
 
