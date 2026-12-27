@@ -20,6 +20,20 @@ Run these tests against an isolated test stack and synthetic tenants A/B. Do not
 | Database RLS | Runtime DB role attempts to disable/bypass RLS | Permission denied |
 | Authorization | Resident attempts manager-only action | 403 |
 | Authorization | Read-only auditor attempts write | 403 and DB permission denied |
+| Proposals | Resident submits proposal to own tenant | Created; visible only to members of that tenant |
+| Proposals | User submits proposal while selecting a tenant without membership | 403; no row inserted |
+| Bookings | Two users request overlapping time for same facility | Only first valid reservation request is accepted; second receives conflict |
+| Bookings | Booking overlaps a facility closure | 409; no booking inserted |
+| Bookings | Resident lists bookings | Only their own bookings |
+| Bookings | Security/manager lists bookings | Only bookings in the active tenant |
+| Voting | Resident casts ballot for an open poll | One ballot inserted |
+| Voting | Same user submits second ballot for same poll | 409; original ballot unchanged |
+| Voting | Ballot references option from another poll or tenant | Rejected; no ballot inserted |
+| Voting | Poll is draft/closed/outside its voting window | Ballot rejected |
+| Announcements | Resident attempts to publish announcement | 403; no row inserted |
+| Announcements | Board/manager publishes announcement | Visible only in own tenant after publication |
+| Facility blocks | Security/manager creates a future closure | Created only in active tenant |
+| Facility blocks | Resident attempts to create closure | 403; no row inserted |
 | SharePoint | Tenant A requests tenant B mapped document | Deny before Graph request |
 | SharePoint | Tenant A substitutes another site's drive/item ID | Deny |
 | SharePoint | App attempts upload/delete/share | Graph/Dataverse permissions deny; API returns forbidden |
