@@ -218,7 +218,7 @@ export default function PortalGate() {
               {bookings.slice(0,10).map(x=><div key={x.id} className="mt-2 text-xs text-slate-600">
                 <p>{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>
                 {(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&x.status==="pending"&&<div className="flex gap-2 mt-1"><button onClick={()=>updateBookingStatus(x.id,"approved")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>updateBookingStatus(x.id,"rejected")} className="text-red-700 underline">Odrzuć</button></div>}
-                {x.residentSub===identity.sub&&["pending","approved"].includes(x.status)&&<button onClick={()=>updateBookingStatus(x.id,"cancelled")} className="text-red-700 underline mt-1">Anuluj</button>}
+                {((selected.role==="manager"||selected.role==="board")||x.residentSub===identity.sub)&&["pending","approved"].includes(x.status)&&<button onClick={()=>updateBookingStatus(x.id,"cancelled")} className="text-red-700 underline mt-1">Anuluj</button>}
               </div>)}
               {!bookings.length&&<p className="text-xs text-slate-400 mt-2">Brak rezerwacji.</p>}
             </div>
