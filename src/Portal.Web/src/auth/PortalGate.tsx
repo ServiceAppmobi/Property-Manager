@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { PortalApiClient, type CaseItem, type AnnouncementItem, type ProposalItem, type BookingItem, type VoteItem, type FacilityBlockItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -10,6 +11,16 @@ export default function PortalGate() {
   const [selected,setSelected]=useState<PortalMembership|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
+  const [moduleError,setModuleError]=useState<string|null>(null);
+  const [loadingData,setLoadingData]=useState(false);
+  const [cases,setCases]=useState<CaseItem[]>([]);
+  const [announcements,setAnnouncements]=useState<AnnouncementItem[]>([]);
+  const [proposals,setProposals]=useState<ProposalItem[]>([]);
+  const [bookings,setBookings]=useState<BookingItem[]>([]);
+  const [votes,setVotes]=useState<VoteItem[]>([]);
+  const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
+  const [caseTitle,setCaseTitle]=useState("");
+  const [proposalTitle,setProposalTitle]=useState("");
   const configError=cognitoConfigurationError();
 
   async function refreshMemberships(){
@@ -35,7 +46,30 @@ export default function PortalGate() {
     catch(err){setError(err instanceof Error?err.message:"Nieprawidłowy kod.");}
     finally{setBusy(false);}
   }
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setChallenge(false);}
+  async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
+    setLoadingData(true); setModuleError(null);
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    const results=await Promise.allSettled([client.listCases(),client.listAnnouncements(),client.listProposals(),client.listBookings(),client.listVotes(),client.listFacilityBlocks()]);
+    const setters=[setCases,setAnnouncements,setProposals,setBookings,setVotes,setBlocks] as const;
+    const labels=["zgłoszeń","ogłoszeń","propozycji","rezerwacji","głosowań","blokad obiektów"];
+    const failures:string[]=[];
+    results.forEach((result,index)=>{if(result.status==="fulfilled") setters[index](result.value as never); else failures.push(labels[index]);});
+    if(failures.length) setModuleError("Nie udało się pobrać: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
+    setLoadingData(false);
+  }
+  async function createCase(){
+    if(!selected||!identity||!caseTitle.trim()) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.createCase({title:caseTitle.trim()});setCaseTitle("");await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć zgłoszenia.");}
+  }
+  async function createProposal(){
+    if(!selected||!identity||!proposalTitle.trim()) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.createProposal({title:proposalTitle.trim()});setProposalTitle("");await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć propozycji.");}
+  }
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setChallenge(false);setCases([]);setAnnouncements([]);setProposals([]);setBookings([]);setVotes([]);setBlocks([]);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
     <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
