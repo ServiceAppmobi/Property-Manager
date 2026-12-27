@@ -17,6 +17,7 @@ END $$;
 \ir ../db/migrations/007_facility_overlap_indexes.sql
 \ir ../db/migrations/008_vote_creation_grants.sql
 \ir ../db/migrations/009_case_status_history.sql
+\ir ../db/migrations/010_common_areas.sql
 
 -- Seed two tenants and records as the disposable database owner.
 INSERT INTO portal_tenants (id, name, country_code) VALUES
