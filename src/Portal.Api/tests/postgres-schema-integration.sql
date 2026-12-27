@@ -112,6 +112,20 @@ END $$;
 
 BEGIN;
 SELECT set_config('app.user_sub', 'integration-user-a', TRUE);
+UPDATE portal_tenants SET time_zone = 'America/Sao_Paulo'
+WHERE id = '10000000-0000-0000-0000-000000000001';
+DO $
+BEGIN
+  IF (SELECT time_zone FROM portal_tenants
+      WHERE id = '10000000-0000-0000-0000-000000000001') <> 'America/Sao_Paulo' THEN
+    RAISE EXCEPTION 'Runtime community time-zone update grant failed';
+  END IF;
+  IF (SELECT time_zone FROM portal_tenants
+      WHERE id = '20000000-0000-0000-0000-000000000002') IS NOT NULL THEN
+    RAISE EXCEPTION 'Community time-zone update affected another tenant';
+  END IF;
+END $;
+
 SELECT set_config('app.tenant_id', '10000000-0000-0000-0000-000000000001', TRUE);
 DO $$
 BEGIN
