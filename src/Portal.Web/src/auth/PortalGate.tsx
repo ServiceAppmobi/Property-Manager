@@ -118,6 +118,12 @@ export default function PortalGate() {
     try{await client.createFacilityBlock({facilityKey:blockFacility.trim(),startsAt:new Date(blockStarts).toISOString(),endsAt:new Date(blockEnds).toISOString(),reason:blockReason.trim()});setBlockFacility("");setBlockStarts("");setBlockEnds("");setBlockReason("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zablokować obiektu.");}
   }
+  async function updateBookingStatus(bookingId:string,status:"approved"|"rejected"|"cancelled"){
+    if(!selected||!identity) return;
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{await client.updateBookingStatus(bookingId,status);await loadModules(selected,identity);}
+    catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu rezerwacji.");}
+  }
   async function createVote(){
     if(!selected||!identity||!voteTitle.trim()) return;
     const options=voteOptions.split("\\n").map(value=>value.trim()).filter(Boolean);
@@ -157,7 +163,7 @@ export default function PortalGate() {
             <div className="rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>{cases.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.reference} · {x.title} · {x.status}</p>)}{!cases.length&&<p className="text-xs text-slate-400 mt-2">Brak zgłoszeń.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>{announcements.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title}</p>)}{!announcements.length&&<p className="text-xs text-slate-400 mt-2">Brak opublikowanych ogłoszeń.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Propozycje ({proposals.length})</b>{proposals.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.title} · {x.status}</p>)}{!proposals.length&&<p className="text-xs text-slate-400 mt-2">Brak propozycji.</p>}</div>
-            <div className="rounded-xl border p-3"><b className="text-sm">Rezerwacje ({bookings.length})</b>{bookings.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>)}{!bookings.length&&<p className="text-xs text-slate-400 mt-2">Brak rezerwacji.</p>}</div>
+            <div className="rounded-xl border p-3"><b className="text-sm">Rezerwacje ({bookings.length})</b>{bookings.slice(0,5).map(x=><div key={x.id} className="mt-2 text-xs text-slate-600"><p>{x.facilityKey} · {new Date(x.startsAt).toLocaleString()} · {x.status}</p>{(selected.role==="manager"||selected.role==="board"||selected.role==="security")&&x.status==="pending"&&<div className="flex gap-2 mt-1"><button onClick={()=>updateBookingStatus(x.id,"approved")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>updateBookingStatus(x.id,"rejected")} className="text-red-700 underline">Odrzuć</button></div>}{x.residentSub===identity.sub&&["pending","approved"].includes(x.status)&&<button onClick={()=>updateBookingStatus(x.id,"cancelled")} className="text-red-700 underline mt-1">Anuluj</button>}</div>)}{!bookings.length&&<p className="text-xs text-slate-400 mt-2">Brak rezerwacji.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>{votes.slice(0,5).map(x=><div key={x.id} className="mt-2"><p className="text-xs text-slate-700">{x.title} · {x.status}</p>{x.status==="open"&&x.options.map(option=><button key={option.id} onClick={()=>castVote(x.id,option.id)} className="block mt-1 text-xs rounded-lg border px-2 py-1 hover:border-blue-500">{option.label}</button>)}</div>)}{!votes.length&&<p className="text-xs text-slate-400 mt-2">Brak głosowań.</p>}</div>
             <div className="rounded-xl border p-3"><b className="text-sm">Blokady obiektów ({blocks.length})</b>{blocks.slice(0,5).map(x=><p key={x.id} className="text-xs mt-2 text-slate-600">{x.facilityKey} · {x.reason}</p>)}{!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}</div>
           </div>
