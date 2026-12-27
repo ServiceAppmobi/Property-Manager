@@ -50,6 +50,8 @@ export interface VoteOption {
   id: string;
   label: string;
   sortOrder: number;
+  voteCount: number;
+  isMyOption: boolean;
 }
 
 export interface VoteItem {
@@ -59,6 +61,7 @@ export interface VoteItem {
   status: string;
   startsAt: string | null;
   endsAt: string | null;
+  hasVoted: boolean;
   options: VoteOption[];
 }
 
