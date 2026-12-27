@@ -503,7 +503,7 @@ api.MapPost("/facility-blocks", async (
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
     var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
-    if (role is not ("manager" or "security")) return Results.Forbid();
+    if (role is not ("manager" or "board" or "security")) return Results.Forbid();
 
     var facilityKey = request.FacilityKey.Trim();
     await using (var facilityCommand = new NpgsqlCommand("""
