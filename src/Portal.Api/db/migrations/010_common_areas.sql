@@ -27,3 +27,5 @@ CREATE INDEX IF NOT EXISTS ix_portal_common_areas_tenant_active_name
 
 -- Only the runtime operations used by the typed common-area API are granted.
 GRANT SELECT, INSERT, UPDATE, DELETE ON portal_common_areas TO portal_app;
+-- Reservation approval/cancellation updates the Portal-owned booking lifecycle.
+GRANT UPDATE ON portal_bookings TO portal_app;
