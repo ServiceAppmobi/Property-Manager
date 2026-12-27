@@ -32,6 +32,14 @@ export default function PortalGate() {
   const [commonAreaDescription,setCommonAreaDescription]=useState("");
   const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
   const configError=cognitoConfigurationError();
+  const calendarDays=Array.from({length:7},(_,index)=>{
+    const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+index);
+    const dayBookings=bookings.filter(item=>{
+      const starts=new Date(item.startsAt);
+      return starts.getFullYear()===date.getFullYear()&&starts.getMonth()===date.getMonth()&&starts.getDate()===date.getDate();
+    }).sort((a,b)=>new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime());
+    return {date,bookings:dayBookings};
+  });
 
   async function refreshMemberships(){
     const next=await loadPortalIdentity();
@@ -183,6 +191,18 @@ export default function PortalGate() {
                 {commonAreaId&&<button type="button" onClick={()=>{setCommonAreaId(null);setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");}} className="rounded-lg border text-sm px-3 py-2">Anuluj</button>}
               </div>
             </form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3">
+            <div className="flex items-center justify-between gap-2"><b className="text-sm">Kalendarz rezerwacji — najbliższe 7 dni</b><span className="text-xs text-slate-500">Czas lokalny urządzenia</span></div>
+            <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              {calendarDays.map(day=><div key={day.date.toISOString().slice(0,10)} className="min-h-24 rounded-lg border p-2">
+                <b className="text-xs">{day.date.toLocaleDateString(undefined,{weekday:"short",day:"2-digit",month:"2-digit"})}</b>
+                {day.bookings.length?day.bookings.map(item=><div key={item.id} className="mt-2 rounded bg-blue-50 p-1.5 text-[11px] text-blue-900">
+                  <div>{new Date(item.startsAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})} · {item.facilityKey}</div>
+                  <div className="mt-0.5 text-blue-700">{item.status}</div>
+                </div>):<p className="mt-2 text-[11px] text-slate-400">Brak rezerwacji</p>}
+              </div>)}
+            </div>
           </section>
           <div className="grid sm:grid-cols-2 gap-3 mt-4">
             <div className="rounded-xl border p-3">
