@@ -5,29 +5,6 @@ export interface PortalSession {
   tenantId: string;
 }
 
-export interface CaseItem {
-  id: string;
-  reference: string;
-  title: string;
-  status: string;
-  createdAt: string;
-}
-
-export interface AnnouncementItem {
-  id: string;
-  title: string;
-  body: string;
-  publishedAt: string;
-}
-
-export interface ProposalItem {
-  id: string;
-  title: string;
-  description: string;
-  status: string;
-  createdAt: string;
-}
-
 export interface BookingItem {
   id: string;
   facilityKey: string;
@@ -46,58 +23,11 @@ export interface FacilityBlockItem {
   reason: string;
 }
 
-export interface VoteOption {
-  id: string;
-  label: string;
-  sortOrder: number;
-  voteCount: number;
-  isMyOption: boolean;
-}
-
-export interface VoteItem {
-  id: string;
-  title: string;
-  description: string;
-  status: string;
-  startsAt: string | null;
-  endsAt: string | null;
-  hasVoted: boolean;
-  options: VoteOption[];
-}
-
 export interface CreateBooking {
   facilityKey: string;
   startsAt: string;
   endsAt: string;
   partySize: number;
-}
-
-export interface CreateCase { title: string; }
-export type CaseStatus = "open" | "in_progress" | "resolved" | "closed";
-
-export interface CreateProposal {
-  title: string;
-  description?: string;
-}
-
-export interface CreateAnnouncement {
-  title: string;
-  body: string;
-  publishImmediately: boolean;
-}
-
-export interface CreateVote {
-  title: string;
-  description?: string;
-  options: string[];
-  endsAt?: string | null;
-}
-
-export interface CreateFacilityBlock {
-  facilityKey: string;
-  startsAt: string;
-  endsAt: string;
-  reason: string;
 }
 
 export class PortalApiError extends Error {
@@ -162,43 +92,6 @@ export class PortalApiClient {
     return (await response.json()) as T;
   }
 
-  createCase(input: CreateCase): Promise<unknown> {
-    return this.request("/api/v1/cases", { method: "POST", body: JSON.stringify(input) });
-  }
-
-  listCases(): Promise<CaseItem[]> {
-    return this.request("/api/v1/cases");
-  }
-
-  updateCaseStatus(caseId: string, status: CaseStatus): Promise<{ id: string; previousStatus: CaseStatus; status: CaseStatus }> {
-    return this.request(`/api/v1/cases/${encodeURIComponent(caseId)}/status`, {
-      method: "POST",
-      body: JSON.stringify({ status }),
-    });
-  }
-
-  listAnnouncements(): Promise<AnnouncementItem[]> {
-    return this.request("/api/v1/announcements");
-  }
-
-  createAnnouncement(input: CreateAnnouncement): Promise<unknown> {
-    return this.request("/api/v1/announcements", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-  }
-
-  listProposals(): Promise<ProposalItem[]> {
-    return this.request("/api/v1/proposals");
-  }
-
-  createProposal(input: CreateProposal): Promise<unknown> {
-    return this.request("/api/v1/proposals", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-  }
-
   listBookings(): Promise<BookingItem[]> {
     return this.request("/api/v1/bookings");
   }
@@ -225,24 +118,6 @@ export class PortalApiClient {
     return this.request("/api/v1/facility-blocks", {
       method: "POST",
       body: JSON.stringify(input),
-    });
-  }
-
-  listVotes(): Promise<VoteItem[]> {
-    return this.request("/api/v1/votes");
-  }
-
-  createVote(input: CreateVote): Promise<unknown> {
-    return this.request("/api/v1/votes", {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-  }
-
-  castVote(voteId: string, optionId: string): Promise<unknown> {
-    return this.request(`/api/v1/votes/${encodeURIComponent(voteId)}/ballots`, {
-      method: "POST",
-      body: JSON.stringify({ optionId }),
     });
   }
 }
