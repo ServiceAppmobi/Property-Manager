@@ -11,6 +11,10 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `GET /api/v1/announcements` — list published tenant announcements.
 - `GET /api/v1/proposals` — list tenant proposals.
 - `POST /api/v1/proposals` — submit a tenant proposal (manager, board, or resident).
+- `GET /api/v1/bookings` — list the caller's bookings; manager, board, and security roles can view tenant bookings.
+- `POST /api/v1/bookings` — request a facility booking, with overlap checks against bookings and facility blocks.
+- `GET /api/v1/votes` — list tenant polls and their options.
+- `POST /api/v1/votes/{voteId}/ballots` — cast one ballot per user for an open poll.
 
 No generic collection/CRUD endpoint is exposed.
 
