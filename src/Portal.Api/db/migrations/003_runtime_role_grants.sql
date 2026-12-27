@@ -22,10 +22,10 @@ GRANT USAGE ON SCHEMA public TO portal_app;
 -- First implemented API slice only.
 GRANT SELECT ON portal_user_tenant_memberships TO portal_app;
 GRANT SELECT, INSERT ON portal_cases TO portal_app;
-GRANT SELECT ON portal_announcements TO portal_app;
+GRANT SELECT, INSERT ON portal_announcements TO portal_app;
 GRANT SELECT, INSERT ON portal_proposals TO portal_app;
 GRANT SELECT, INSERT ON portal_bookings TO portal_app;
-GRANT SELECT ON portal_facility_blocks TO portal_app;
+GRANT SELECT, INSERT ON portal_facility_blocks TO portal_app;
 GRANT SELECT ON portal_votes, portal_vote_options TO portal_app;
 GRANT INSERT ON portal_vote_ballots TO portal_app;
 
