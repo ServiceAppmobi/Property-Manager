@@ -39,6 +39,9 @@ Run these tests against an isolated test stack and synthetic tenants A/B. Do not
 | Announcements | Resident attempts to publish announcement | 403; no row inserted |
 | Announcements | Board/manager publishes announcement | Visible only in own tenant after publication |
 | Facility blocks | Security/manager creates a future closure | Created only in active tenant |
+| Facility blocks | Closure overlaps a pending/approved booking | 409; no closure inserted |
+| Facility blocks | Closure overlaps another closure | 409; no duplicate overlapping closure inserted |
+| Facility blocks | Booking and closure requests race for the same facility/time | Shared transaction advisory lock serializes both paths; at most one succeeds |
 | Facility blocks | Resident attempts to create closure | 403; no row inserted |
 | SharePoint | Tenant A requests tenant B mapped document | Deny before Graph request |
 | SharePoint | Tenant A substitutes another site's drive/item ID | Deny |
