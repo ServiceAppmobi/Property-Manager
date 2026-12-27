@@ -9,7 +9,7 @@ This is a new, separate Portal service. It does not reference or modify the Serv
 - `GET /health/live` — process liveness.
 - `GET /health/ready` — database connectivity readiness.
 - `GET /api/v1/cases` — list cases for the authenticated tenant.
-- `POST /api/v1/cases` — create a case (manager or board role).
+- `POST /api/v1/cases` — create a case (manager, board, or resident role).
 - `GET /api/v1/announcements` — list published tenant announcements.
 - `POST /api/v1/announcements` — create a tenant announcement (manager or board; optional immediate publication).
 - `GET /api/v1/proposals` — list tenant proposals.
