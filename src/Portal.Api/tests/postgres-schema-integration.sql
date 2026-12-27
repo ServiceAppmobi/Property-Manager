@@ -91,6 +91,15 @@ BEGIN
   IF (SELECT count(*) FROM portal_vote_options WHERE label = 'Yes') <> 1 THEN
     RAISE EXCEPTION 'Runtime poll creation grants or tenant RLS failed';
   END IF;
+  INSERT INTO portal_vote_ballots (tenant_id, vote_id, option_id, voter_sub)
+  SELECT o.tenant_id, o.vote_id, o.id, 'integration-user-a'
+  FROM portal_vote_options o
+  JOIN portal_votes v ON v.tenant_id = o.tenant_id AND v.id = o.vote_id
+  WHERE v.tenant_id = '10000000-0000-0000-0000-000000000001'
+    AND v.title = 'Integration poll' AND o.label = 'Yes';
+  IF (SELECT count(*) FROM portal_vote_ballots) <> 1 THEN
+    RAISE EXCEPTION 'Runtime ballot insert/read grants or tenant RLS failed';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM portal_bookings
     WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
