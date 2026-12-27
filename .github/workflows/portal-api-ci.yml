@@ -1,0 +1,29 @@
+name: Portal API CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/Portal.Api/**"
+      - ".github/workflows/portal-api-ci.yml"
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - "src/Portal.Api/**"
+      - ".github/workflows/portal-api-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Restore
+        run: dotnet restore src/Portal.Api/Portal.Api.csproj
+      - name: Build
+        run: dotnet build src/Portal.Api/Portal.Api.csproj --configuration Release --no-restore
