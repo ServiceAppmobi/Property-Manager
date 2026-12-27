@@ -126,7 +126,7 @@ export default function PortalGate() {
   }
   async function createVote(){
     if(!selected||!identity||!voteTitle.trim()) return;
-    const options=voteOptions.split("\\n").map(value=>value.trim()).filter(Boolean);
+    const options=voteOptions.split(/[,\r\n]+/).map(value=>value.trim()).filter(Boolean);
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
     try{
       await client.createVote({title:voteTitle.trim(),description:voteDescription.trim(),options,endsAt:voteEndsAt?new Date(voteEndsAt).toISOString():null});
@@ -177,7 +177,7 @@ export default function PortalGate() {
             <textarea value={voteDescription} onChange={e=>setVoteDescription(e.target.value)} maxLength={5000} className="input min-h-16" placeholder="Opis (opcjonalnie)"/>
             <label className="text-xs">Opcje — każda w osobnym wierszu<textarea value={voteOptions} onChange={e=>setVoteOptions(e.target.value)} required className="input min-h-20 mt-1" placeholder={"Tak\\nNie"}/></label>
             <label className="text-xs">Termin zakończenia (opcjonalnie)<input type="datetime-local" value={voteEndsAt} onChange={e=>setVoteEndsAt(e.target.value)} className="input mt-1"/></label>
-            <button disabled={!voteTitle.trim()||voteOptions.split("\\n").filter(x=>x.trim()).length<2||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Opublikuj głosowanie</button>
+            <button disabled={!voteTitle.trim()||voteOptions.split(/[,\r\n]+/).filter(x=>x.trim()).length<2||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Opublikuj głosowanie</button>
           </form>}
           {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-4 border rounded-xl p-3 grid gap-2">
             <b className="text-sm">Nowe ogłoszenie</b>
