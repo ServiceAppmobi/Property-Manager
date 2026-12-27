@@ -6,7 +6,7 @@ Status: design contract; no Dynamics environment metadata or credentials have be
 
 Dynamics 365 is the authoritative system for every business process concerning communities, buildings, properties, units, residents/owners, their relationships and permissions, resident documents, cases, notices, proposals, approvals, voting, communications and business history.
 
-SharePoint remains the physical document store. Dynamics owns the document records, metadata, relationships, access decisions and process state; the Portal must use the existing CRM-to-SharePoint integration and must not create a parallel document repository.
+Resident files and documents are managed from within Dynamics 365 CRM. The Portal must treat CRM as the sole management entry point and must not implement separate file/document management, direct SharePoint access, or a parallel document repository. Any underlying storage mechanism remains an internal CRM concern and is outside the Portal's scope.
 
 The only Portal-owned business domain is common-area operations and reservations: facility catalogue/references, availability, reservation requests and decisions, time blocks/closures, conflict prevention and reservation history. PostgreSQL may persist only the minimum data required for that domain plus technical audit/outbox/integration state. It must not become a shadow CRM.
 
@@ -28,7 +28,7 @@ Implement a server-side adapter behind interfaces for:
 - authorized community scope and role resolution;
 - read access to CRM-owned business records needed for Portal presentation;
 - command submission for CRM-owned workflows, where the corresponding CRM operation is explicitly approved;
-- document metadata/link resolution through the existing CRM/SharePoint integration.
+- document/file information only through existing CRM-managed functionality, if the Portal later needs to display it; no direct SharePoint integration.
 
 Use the supported Dataverse Web API and an application identity with least-privilege security roles. Keep credentials in the approved secret store; never commit secrets, tokens, environment dumps or customer data. Use the environment's discovered organization URL and API version. Handle paging, throttling (429/Retry-After), transient failures, cancellation, correlation IDs and bounded timeouts. Do not silently fall back to local PostgreSQL copies.
 
@@ -40,7 +40,7 @@ Read-only discovery must establish:
 - relationship schema names and cardinalities;
 - ownership/access model, teams/business units and security-role behavior;
 - choice/option-set values and state/status semantics;
-- existing SharePoint document-location and file-link integration;
+- how CRM itself manages resident files/documents (discovery only if required later);
 - existing flows, plugins, custom APIs and business rules governing cases, announcements, proposals, approvals and voting;
 - the canonical Cognito-to-CRM identity mapping.
 
@@ -59,7 +59,7 @@ Before production:
 - make the UI consume CRM-backed data for CRM-owned modules;
 - add contract/integration tests against a non-production Dataverse environment;
 - prove cross-community isolation and revoked-membership behavior;
-- validate SharePoint document access without exposing raw storage credentials or bypassing CRM permissions.
+- validate CRM-managed resident file/document access without creating a separate Portal file workflow.
 
 ## Safe implementation sequence
 
@@ -73,4 +73,4 @@ Before production:
 
 ## Current release gate
 
-The repository's PostgreSQL/API CI proves only the isolated MVP database schema and code compile. It does not prove Dataverse integration, CRM authorization, SharePoint document access, Cognito-to-CRM identity mapping or production readiness. No Portal AWS resources or CRM configuration are changed by this contract.
+The repository's PostgreSQL/API CI proves only the isolated MVP database schema and code compile. It does not prove Dataverse integration, CRM authorization, CRM-managed document workflows, Cognito-to-CRM identity mapping or production readiness. No Portal AWS resources or CRM configuration are changed by this contract.
