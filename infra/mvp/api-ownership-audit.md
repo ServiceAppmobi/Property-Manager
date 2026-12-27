@@ -15,7 +15,7 @@ Dataverse/API integration is deferred. Resident documents remain managed in CRM 
 | Existing route/data area | Target ownership | Current implementation / action |
 |---|---|---|
 | `/memberships`, `portal_tenants`, `portal_user_tenant_memberships` | Access context must be securely established for Portal-owned operations; CRM owns CRM business roles/relationships | Local prototype; do not treat as CRM authority |
-| `/cases`, `portal_cases`, case status history | Dynamics CRM | Legacy prototype tables remain; CRM write/read routes removed from current API surface; display only after future CRM read integration |
+| `/cases`, `portal_cases`, case status history | Dynamics CRM | Legacy prototype tables remain; Existing API contracts retained; CRM read synchronization remains a separate future integration |
 | `/announcements` | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
 | `/proposals` | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
 | `/votes`, ballots and options | Dynamics CRM | Legacy prototype tables remain; CRM routes retained; Portal endpoints added alongside existing routes; display only after future CRM read integration |
