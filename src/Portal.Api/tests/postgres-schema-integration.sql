@@ -112,6 +112,13 @@ BEGIN
      (SELECT is_active FROM portal_common_areas WHERE name = 'Gym') <> FALSE THEN
     RAISE EXCEPTION 'Portal common-area create/update/deactivate permissions failed';
   END IF;
+  BEGIN
+    INSERT INTO portal_common_areas (tenant_id, name, created_by_sub)
+    VALUES ('10000000-0000-0000-0000-000000000001', 'gYm', 'integration-user-a');
+    RAISE EXCEPTION 'Case-insensitive duplicate common-area name was accepted';
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
   UPDATE portal_bookings SET status = 'approved'
   WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
     AND facility_key = 'pool' AND status = 'pending';
