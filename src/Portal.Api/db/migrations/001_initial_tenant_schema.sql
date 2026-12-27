@@ -1,5 +1,5 @@
 -- Apply with a dedicated migration/owner identity, not the runtime application role.
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- PostgreSQL 13+ provides gen_random_uuid() natively; no extension is required.
 
 CREATE TABLE IF NOT EXISTS portal_tenants (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
