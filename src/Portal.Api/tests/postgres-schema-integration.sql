@@ -45,6 +45,13 @@ VALUES
  ('10000000-0000-0000-0000-000000000044',
   '10000000-0000-0000-0000-000000000001', 'pool', 'Community pool', 20, 'integration-user-a');
 
+INSERT INTO portal_facility_blocks
+ (id, tenant_id, facility_key, starts_at, ends_at, reason, created_by_sub)
+VALUES
+ ('10000000-0000-0000-0000-000000000055',
+  '10000000-0000-0000-0000-000000000001', 'pool',
+  now() + interval '5 days', now() + interval '5 days 1 hour', 'Maintenance', 'integration-user-a');
+
 -- Validate publication-state constraints for drafts and published announcements.
 INSERT INTO portal_announcements (tenant_id, title, body, is_published, published_at)
 VALUES ('10000000-0000-0000-0000-000000000001', 'Draft', 'Draft body', FALSE, NULL);
@@ -110,6 +117,12 @@ BEGIN
     AND facility_key = 'pool' AND status = 'pending';
   IF (SELECT status FROM portal_bookings WHERE facility_key = 'pool') <> 'approved' THEN
     RAISE EXCEPTION 'Portal booking lifecycle update grant failed';
+  END IF;
+  DELETE FROM portal_facility_blocks
+  WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+    AND id = '10000000-0000-0000-0000-000000000055';
+  IF EXISTS (SELECT 1 FROM portal_facility_blocks WHERE id = '10000000-0000-0000-0000-000000000055') THEN
+    RAISE EXCEPTION 'Portal facility-block delete grant failed';
   END IF;
   UPDATE portal_cases SET status = 'in_progress' WHERE tenant_id = '10000000-0000-0000-0000-000000000001' AND reference = 'CASE-A';
   INSERT INTO portal_case_status_history (tenant_id, case_id, previous_status, new_status, changed_by_sub)
