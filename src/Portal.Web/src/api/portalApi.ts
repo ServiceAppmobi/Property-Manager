@@ -1,5 +1,12 @@
 export type PortalRole = "manager" | "board" | "security" | "accountant" | "resident";
 
+export interface TenantSettings {
+  tenantId: string;
+  tenantName: string;
+  countryCode: string;
+  timeZone: string | null;
+}
+
 export interface PortalSession {
   accessToken: string;
   tenantId: string;
@@ -149,6 +156,17 @@ export class PortalApiClient {
 
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
+  }
+
+  getTenantSettings(): Promise<TenantSettings> {
+    return this.request("/api/v1/tenant-settings");
+  }
+
+  updateTenantTimeZone(timeZone: string): Promise<void> {
+    return this.request("/api/v1/tenant-settings/time-zone", {
+      method: "PUT",
+      body: JSON.stringify({ timeZone }),
+    });
   }
 
   listCommonAreas(): Promise<CommonAreaItem[]> {
