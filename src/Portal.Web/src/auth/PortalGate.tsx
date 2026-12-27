@@ -35,6 +35,10 @@ export default function PortalGate() {
   const [blockStarts,setBlockStarts]=useState("");
   const [blockEnds,setBlockEnds]=useState("");
   const [blockReason,setBlockReason]=useState("");
+  const [voteTitle,setVoteTitle]=useState("");
+  const [voteDescription,setVoteDescription]=useState("");
+  const [voteOptions,setVoteOptions]=useState("Tak, Nie");
+  const [voteEndsAt,setVoteEndsAt]=useState("");
   const configError=cognitoConfigurationError();
 
   async function refreshMemberships(){
@@ -114,6 +118,16 @@ export default function PortalGate() {
     try{await client.createFacilityBlock({facilityKey:blockFacility.trim(),startsAt:new Date(blockStarts).toISOString(),endsAt:new Date(blockEnds).toISOString(),reason:blockReason.trim()});setBlockFacility("");setBlockStarts("");setBlockEnds("");setBlockReason("");await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zablokować obiektu.");}
   }
+  async function createVote(){
+    if(!selected||!identity||!voteTitle.trim()) return;
+    const options=voteOptions.split("\\n").map(value=>value.trim()).filter(Boolean);
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
+    try{
+      await client.createVote({title:voteTitle.trim(),description:voteDescription.trim(),options,endsAt:voteEndsAt?new Date(voteEndsAt).toISOString():null});
+      setVoteTitle("");setVoteDescription("");setVoteOptions("Tak, Nie");setVoteEndsAt("");
+      await loadModules(selected,identity);
+    } catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się utworzyć głosowania.");}
+  }
   async function castVote(voteId:string,optionId:string){
     if(!selected||!identity) return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
@@ -151,6 +165,14 @@ export default function PortalGate() {
             <form onSubmit={e=>{e.preventDefault();createCase();}} className="border rounded-xl p-3"><label className="text-sm font-semibold">Nowe zgłoszenie<input value={caseTitle} onChange={e=>setCaseTitle(e.target.value)} maxLength={180} required className="input mt-2" placeholder="Krótki opis problemu"/></label><button disabled={!caseTitle.trim()} className="mt-2 rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Wyślij zgłoszenie</button></form>
             <form onSubmit={e=>{e.preventDefault();createProposal();}} className="border rounded-xl p-3"><label className="text-sm font-semibold">Nowa propozycja<input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} maxLength={180} required className="input mt-2" placeholder="Tytuł propozycji"/></label><button disabled={!proposalTitle.trim()} className="mt-2 rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Wyślij propozycję</button></form>
           </div>}
+          {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createVote();}} className="mt-4 border rounded-xl p-3 grid gap-2">
+            <b className="text-sm">Utwórz głosowanie</b>
+            <input value={voteTitle} onChange={e=>setVoteTitle(e.target.value)} maxLength={180} required className="input" placeholder="Pytanie / tytuł głosowania"/>
+            <textarea value={voteDescription} onChange={e=>setVoteDescription(e.target.value)} maxLength={5000} className="input min-h-16" placeholder="Opis (opcjonalnie)"/>
+            <label className="text-xs">Opcje — każda w osobnym wierszu<textarea value={voteOptions} onChange={e=>setVoteOptions(e.target.value)} required className="input min-h-20 mt-1" placeholder={"Tak\\nNie"}/></label>
+            <label className="text-xs">Termin zakończenia (opcjonalnie)<input type="datetime-local" value={voteEndsAt} onChange={e=>setVoteEndsAt(e.target.value)} className="input mt-1"/></label>
+            <button disabled={!voteTitle.trim()||voteOptions.split("\\n").filter(x=>x.trim()).length<2||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50">Opublikuj głosowanie</button>
+          </form>}
           {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-4 border rounded-xl p-3 grid gap-2">
             <b className="text-sm">Nowe ogłoszenie</b>
             <input value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł ogłoszenia"/>
