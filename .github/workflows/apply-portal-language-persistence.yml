@@ -91,7 +91,7 @@ jobs:
                   if old not in app: raise SystemExit(f"Could not safely add country code: {old}")
                   app = app.replace(old, new, 1)
               anchor = 'const langMeta=(c:LangCode)=>LANGS.find(l=>l.code===c)||LANGS[0];'
-              helper = anchor + '\\nconst localizedCountryName=(l:typeof LANGS[number])=>{ try{return new Intl.DisplayNames([lang],{type:"region"}).of(l.countryCode)||l.country;}catch{return l.country;} };'
+              helper = anchor + '\nconst localizedCountryName=(l:typeof LANGS[number])=>{ try{return new Intl.DisplayNames([lang],{type:"region"}).of(l.countryCode)||l.country;}catch{return l.country;} };'
               if anchor not in app: raise SystemExit("Could not find language metadata helper")
               app = app.replace(anchor, helper, 1)
               app = app.replace("{l.country}", "{localizedCountryName(l)}")
