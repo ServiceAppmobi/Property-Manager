@@ -14,23 +14,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: List archive contents safely
+      - name: Validate and extract archives safely
         run: |
-          mkdir -p recovered/portal recovered/website
-          tar -tzf "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz" > portal-archive-files.txt
-          tar -tzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" > website-archive-files.txt
-          tar -xzf "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz" -C recovered/portal
-          tar -xzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" -C recovered/website
-          echo "Portal archive entries: $(wc -l < portal-archive-files.txt)"
-          echo "Website archive entries: $(wc -l < website-archive-files.txt)"
-          du -sh recovered/portal recovered/website
+          python3 - <<'PY'
+          import tarfile
+          from pathlib import Path, PurePosixPath
+          archives = [
+              ("Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz", Path("recovered/portal")),
+              ("Serviceapp+Nowoczesna+Strona+Www.tar.gz", Path("recovered/website")),
+          ]
+          for archive, destination in archives:
+              destination.mkdir(parents=True, exist_ok=True)
+              with tarfile.open(archive, "r:gz") as tf:
+                  members = tf.getmembers()
+                  for member in members:
+                      path = PurePosixPath(member.name)
+                      if path.is_absolute() or ".." in path.parts:
+                          raise SystemExit(f"Unsafe archive path: {member.name}")
+                      if member.issym() or member.islnk() or member.isdev():
+                          raise SystemExit(f"Unsupported archive entry: {member.name}")
+                  tf.extractall(destination, filter="data")
+              print(f"{archive}: {len(members)} entries")
+          PY
+          find recovered -maxdepth 7 -type f | sort > recovered-files.txt
+          echo "Recovered files: $(wc -l < recovered-files.txt)"
+          du -sh recovered
       - name: Upload recovered source for review
         uses: actions/upload-artifact@v4
         with:
           name: serviceapp-website-portal-source
           path: |
             recovered/
-            portal-archive-files.txt
-            website-archive-files.txt
+            recovered-files.txt
           if-no-files-found: error
           retention-days: 7
