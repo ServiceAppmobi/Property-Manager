@@ -76,7 +76,26 @@ jobs:
           new_settings = '<select className="input" value={lang} onChange={e=>changeLanguage(e.target.value as LangCode)}>{LANGS.map(l=><option key={l.code} value={l.code}>{l.flag} {l.name} — {l.country}</option>)}</select>'
           if old_settings in app:
               app = app.replace(old_settings, new_settings, 1)
-          for required in ["LANGUAGE_STORAGE_KEY","detectInitialLanguage","useState<LangCode>(detectInitialLanguage)","l.country"]:
+          # Localize country names using the browser's built-in CLDR data for the currently selected UI language.
+          if "countryCode:string" not in app:
+              app = app.replace("country:string;countryEn:string", "country:string;countryEn:string;countryCode:string", 1)
+              replacements = {
+                  'country:"Polska",countryEn:"Poland"':'country:"Polska",countryEn:"Poland",countryCode:"PL"',
+                  'country:"Brazylia",countryEn:"Brazil"':'country:"Brazylia",countryEn:"Brazil",countryCode:"BR"',
+                  'country:"Wielka Brytania",countryEn:"United Kingdom"':'country:"Wielka Brytania",countryEn:"United Kingdom",countryCode:"GB"',
+                  'country:"Hiszpania",countryEn:"Spain"':'country:"Hiszpania",countryEn:"Spain",countryCode:"ES"',
+                  'country:"Niemcy",countryEn:"Germany"':'country:"Niemcy",countryEn:"Germany",countryCode:"DE"',
+                  'country:"Francja",countryEn:"France"':'country:"Francja",countryEn:"France",countryCode:"FR"',
+              }
+              for old, new in replacements.items():
+                  if old not in app: raise SystemExit(f"Could not safely add country code: {old}")
+                  app = app.replace(old, new, 1)
+              anchor = 'const langMeta=(c:LangCode)=>LANGS.find(l=>l.code===c)||LANGS[0];'
+              helper = anchor + '\\nconst localizedCountryName=(l:typeof LANGS[number])=>{ try{return new Intl.DisplayNames([lang],{type:"region"}).of(l.countryCode)||l.country;}catch{return l.country;} };'
+              if anchor not in app: raise SystemExit("Could not find language metadata helper")
+              app = app.replace(anchor, helper, 1)
+              app = app.replace("{l.country}", "{localizedCountryName(l)}")
+          for required in ["LANGUAGE_STORAGE_KEY","detectInitialLanguage","useState<LangCode>(detectInitialLanguage)","localizedCountryName(l)","countryCode"]:
               if required not in app: raise SystemExit(f"Validation failed: {required}")
           files[target] = app.encode("utf-8")
           fd, tmp = tempfile.mkstemp(suffix=".tar.gz")
