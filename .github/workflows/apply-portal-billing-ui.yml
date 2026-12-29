@@ -86,7 +86,7 @@ jobs:
             {billingError&&<div className="card p-4 border border-amber-300 text-amber-900 text-sm">{billingError}</div>}
             {billingQuote&&<section className="card p-5">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div><p className="text-sm text-slate-500">{billingQuote.countryFlag} {billingQuote.countryName} • {billingQuote.packageCode.toUpperCase()}</p><h2 className="text-2xl font-extrabold mt-1">{new Intl.NumberFormat(undefined,{style:"currency",currency:billingQuote.currencyCode}).format(billingQuote.netAmountMinor/100)} / mies.</h2><p className="small mt-1">{billingQuote.unitCount} lokali • cena netto, podatek wyliczany oddzielnie</p></div>
+                <div><p className="text-sm text-slate-500">{billingQuote.countryFlag} {billingQuote.countryName} • {billingQuote.packageCode.toUpperCase()}</p><h2 className="text-2xl font-extrabold mt-1">{new Intl.NumberFormat(undefined,{style:"currency",currency:billingQuote.currencyCode}).format(billingQuote.netAmountMinor/100)} / mies.</h2><p className="small mt-1">{billingQuote.unitCount} lokali • {billingQuote.taxBehavior==="exclusive"?"netto — podatek doliczany oddzielnie":billingQuote.taxBehavior==="inclusive"?"cena zawiera podatek":"opodatkowanie według konfiguracji Stripe Tax"}</p></div>
                 <span className="chip bg-blue-50 text-blue-800">Stripe Live</span>
               </div>
               <div className="grid sm:grid-cols-3 gap-3 mt-5 text-sm">
