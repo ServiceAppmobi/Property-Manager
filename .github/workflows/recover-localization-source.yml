@@ -1,0 +1,51 @@
+name: Recover website and portal source safely
+on:
+  push:
+    branches: [feature/complete-console-localization]
+    paths:
+      - ".github/workflows/recover-localization-source.yml"
+      - "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz"
+      - "Serviceapp+Nowoczesna+Strona+Www.tar.gz"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and extract source archives
+        run: |
+          python3 - <<'PY'
+          import tarfile
+          from pathlib import Path, PurePosixPath
+          import os
+          archives = [
+              ("Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz", Path("recovered/portal")),
+              ("Serviceapp+Nowoczesna+Strona+Www.tar.gz", Path("recovered/website")),
+          ]
+          for archive, destination in archives:
+              destination.mkdir(parents=True, exist_ok=True)
+              with tarfile.open(archive, "r:gz") as tf:
+                  members = tf.getmembers()
+                  for member in members:
+                      p = PurePosixPath(member.name)
+                      if p.is_absolute() or ".." in p.parts:
+                          raise SystemExit(f"Unsafe archive path: {member.name}")
+                      if member.issym() or member.islnk() or member.isdev():
+                          raise SystemExit(f"Unsupported archive entry: {member.name}")
+                  tf.extractall(destination, filter="data")
+              print(f"{archive}: {len(members)} entries")
+          PY
+          find recovered -maxdepth 5 -type f | sort > recovered-files.txt
+          echo "Recovered files: $(wc -l < recovered-files.txt)"
+          du -sh recovered
+      - name: Upload source for audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: serviceapp-localization-source
+          path: |
+            recovered/
+            recovered-files.txt
+          if-no-files-found: error
+          retention-days: 7
