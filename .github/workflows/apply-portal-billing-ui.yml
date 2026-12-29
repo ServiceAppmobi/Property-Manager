@@ -102,7 +102,10 @@ jobs:
               app = app.replace(old, new, 1)
           elif "Cennik pobierany z aktywnych produktów i cen Stripe" not in app:
               raise SystemExit("Expected demo Pricing view was not found; refusing unsafe replacement")
-          for token in ["billingCatalog","/api/billing/catalog","/api/billing/quote","billingQuote.netAmountMinor","billingQuote.countryFlag"]:
+          old_tax = "cena netto, podatek wyliczany oddzielnie"
+          new_tax = '{billingQuote.taxBehavior==="exclusive"?"netto — podatek doliczany oddzielnie":billingQuote.taxBehavior==="inclusive"?"cena zawiera podatek":"opodatkowanie według konfiguracji Stripe Tax"}'
+          app = app.replace(old_tax, new_tax)
+          for token in ["billingCatalog","/api/billing/catalog","/api/billing/quote","billingQuote.netAmountMinor","billingQuote.countryFlag","billingQuote.taxBehavior"]:
               if token not in app: raise SystemExit(f"Validation failed: {token}")
           files[name] = app.encode("utf-8")
           fd,tmp=tempfile.mkstemp(suffix=".tar.gz"); os.close(fd)
