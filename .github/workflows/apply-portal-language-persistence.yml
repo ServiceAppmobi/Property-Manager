@@ -25,9 +25,11 @@ jobs:
           with tarfile.open(archive, "r:gz") as src:
               members = src.getmembers()
               files = {m.name: src.extractfile(m).read() for m in members if m.isfile()}
-          target = "recovered/portal/App.tsx"
-          if target not in files:
-              raise SystemExit(f"Expected source file missing: {target}")
+          candidates = [name for name in files if name.endswith("App.tsx")]
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one App.tsx in portal archive; found: {candidates}")
+          target = candidates[0]
+          print(f"Patching source entry: {target}")
           app = files[target].decode("utf-8")
           old_langs = 'const LANGS:{code:LangCode;flag:string;name:string}[]=[{code:"pl",flag:"🇵🇱",name:"Polski"},{code:"pt",flag:"🇧🇷",name:"Português"},{code:"en",flag:"🇬🇧",name:"English"},{code:"es",flag:"🇪🇸",name:"Español"},{code:"de",flag:"🇩🇪",name:"Deutsch"},{code:"fr",flag:"🇫🇷",name:"Français"}];'
           new_langs = '''const LANGS:{code:LangCode;flag:string;name:string;country:string;countryEn:string}[]=[
