@@ -1,0 +1,122 @@
+name: Apply Stripe-backed portal pricing UI
+on:
+  push:
+    branches:
+      - feature/complete-console-localization
+    paths:
+      - .github/workflows/apply-portal-billing-ui.yml
+permissions:
+  contents: write
+jobs:
+  patch-pricing-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/complete-console-localization
+      - name: Replace demo pricing with live Stripe catalog
+        run: |
+          python3 - <<'PY'
+          import io, os, tarfile, tempfile
+          from pathlib import Path
+          archive = Path("Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz")
+          if not archive.exists():
+              raise SystemExit("Portal source archive missing")
+          with tarfile.open(archive, "r:gz") as src:
+              members = src.getmembers()
+              files = {m.name: src.extractfile(m).read() for m in members if m.isfile()}
+          candidates = [n for n in files if n.endswith("App.tsx")]
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one App.tsx, found {candidates}")
+          name = candidates[0]
+          app = files[name].decode("utf-8")
+          marker = "export default function App(){"
+          states = '''export default function App(){
+            const [billingCatalog,setBillingCatalog]=useState<any[]>([]);
+            const [billingLoading,setBillingLoading]=useState(false);
+            const [billingError,setBillingError]=useState("");
+            const [billingCountry,setBillingCountry]=useState("BR");
+            const [billingPlan,setBillingPlan]=useState("basic");
+            const [billingUnits,setBillingUnits]=useState(1);
+            const [billingQuote,setBillingQuote]=useState<any>(null);
+            useEffect(()=>{
+              let active=true;
+              setBillingLoading(true);
+              fetch("/api/billing/catalog").then(async r=>{if(!r.ok) throw new Error("Nie można pobrać aktywnego katalogu Stripe."); return r.json();})
+                .then(data=>{if(active){const rows=Array.isArray(data.prices)?data.prices:[];setBillingCatalog(rows);setBillingError("");if(rows.length&&!rows.some((x:any)=>x.countryCode==="BR"))setBillingCountry(rows[0].countryCode);}})
+                .catch(e=>{if(active)setBillingError(e?.message||"Katalog Stripe jest niedostępny.");})
+                .finally(()=>{if(active)setBillingLoading(false);});
+              return ()=>{active=false;};
+            },[]);
+            useEffect(()=>{
+              if(!billingCatalog.length)return;
+              let active=true;
+              setBillingQuote(null);
+              fetch("/api/billing/quote",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({countryCode:billingCountry,packageCode:billingPlan,unitCount:billingUnits})})
+                .then(async r=>{if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||"Nie udało się obliczyć ceny.");}return r.json();})
+                .then(q=>{if(active){setBillingQuote(q);setBillingError("");}})
+                .catch(e=>{if(active){setBillingQuote(null);setBillingError(e?.message||"Nie udało się obliczyć ceny.");}});
+              return ()=>{active=false;};
+            },[billingCatalog,billingCountry,billingPlan,billingUnits]);
+          '''
+          if "const [billingCatalog,setBillingCatalog]" not in app:
+              if marker not in app: raise SystemExit("App component marker not found")
+              app = app.replace(marker, states, 1)
+          old = '''if(view==="Pricing") return <div><PageHead desc="Plany dla wspólnot i usług dodatkowych."/><div className="grid md:grid-cols-3 gap-4">{[["Start","EUR 0","Do 20 mieszkań"],["Wspólnota","EUR 149 / mies.","Do 150 mieszkań"],["Premium","EUR 289 / mies.","Bez limitu + AI"]].map(p=><div key={p[0]} className="card p-6"><h3 className="font-bold text-xl">{p[0]}</h3><div className="kpi-num my-4">{p[1]}</div><p className="small">{p[2]}</p><button className="btn-primary w-full mt-5" onClick={()=>notify(`Wybrano plan: ${p[0]}.`)}>Wybierz plan</button></div>)}</div></div>;'''
+          new = '''if(view==="Pricing") return <div>
+            <PageHead desc="Cennik pobierany z aktywnych produktów i cen Stripe dla Hexagon DSD."/>
+            <section className="card p-5 mb-4">
+              <div className="grid md:grid-cols-3 gap-3">
+                <label className="block"><span className="block text-xs font-bold mb-1.5">Kraj / waluta</span>
+                  <select className="input" value={billingCountry} onChange={e=>setBillingCountry(e.target.value)}>
+                    {Array.from(new Map(billingCatalog.map((x:any)=>[x.countryCode,x])).values()).map((x:any)=><option key={x.countryCode} value={x.countryCode}>{x.countryFlag} {x.countryName} ({x.currencyCode})</option>)}
+                  </select>
+                </label>
+                <label className="block"><span className="block text-xs font-bold mb-1.5">Pakiet</span>
+                  <select className="input" value={billingPlan} onChange={e=>setBillingPlan(e.target.value)}>
+                    <option value="basic">Basic</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option>
+                  </select>
+                </label>
+                <label className="block"><span className="block text-xs font-bold mb-1.5">Liczba lokali</span>
+                  <input className="input" type="number" min="1" max="5000" value={billingUnits} onChange={e=>setBillingUnits(Math.max(1,Math.min(5000,Number(e.target.value)||1)))}/>
+                </label>
+              </div>
+            </section>
+            {billingLoading&&<div className="card p-4 text-sm">Pobieranie aktywnych cen Stripe…</div>}
+            {billingError&&<div className="card p-4 border border-amber-300 text-amber-900 text-sm">{billingError}</div>}
+            {billingQuote&&<section className="card p-5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div><p className="text-sm text-slate-500">{billingQuote.countryFlag} {billingQuote.countryName} • {billingQuote.packageCode.toUpperCase()}</p><h2 className="text-2xl font-extrabold mt-1">{new Intl.NumberFormat(undefined,{style:"currency",currency:billingQuote.currencyCode}).format(billingQuote.netAmountMinor/100)} / mies.</h2><p className="small mt-1">{billingQuote.unitCount} lokali • cena netto, podatek wyliczany oddzielnie</p></div>
+                <span className="chip bg-blue-50 text-blue-800">Stripe Live</span>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3 mt-5 text-sm">
+                <div className="rounded-xl bg-slate-50 p-3"><span className="small">Przed rabatem</span><b className="block mt-1">{new Intl.NumberFormat(undefined,{style:"currency",currency:billingQuote.currencyCode}).format(billingQuote.grossAmountMinor/100)}</b></div>
+                <div className="rounded-xl bg-slate-50 p-3"><span className="small">Rabat ilościowy</span><b className="block mt-1">{Math.round(billingQuote.discountRate*100)}%</b></div>
+                <div className="rounded-xl bg-slate-50 p-3"><span className="small">Oszczędność</span><b className="block mt-1">{new Intl.NumberFormat(undefined,{style:"currency",currency:billingQuote.currencyCode}).format(billingQuote.discountAmountMinor/100)}</b></div>
+              </div>
+              <p className="small mt-4">Kwota pochodzi z aktywnego cennika Stripe. Kalkulator nie używa cen demonstracyjnych. ID cen: {billingQuote.minimumPriceId||"bez opłaty minimalnej"} / {billingQuote.unitPriceId}.</p>
+            </section>}
+            {!billingLoading&&!billingError&&!billingCatalog.length&&<div className="card p-4 text-sm">Brak aktywnych cen subskrypcyjnych w katalogu Stripe.</div>}
+          </div>;'''
+          if old in app:
+              app = app.replace(old, new, 1)
+          elif "Cennik pobierany z aktywnych produktów i cen Stripe" not in app:
+              raise SystemExit("Expected demo Pricing view was not found; refusing unsafe replacement")
+          for token in ["billingCatalog","/api/billing/catalog","/api/billing/quote","billingQuote.netAmountMinor","billingQuote.countryFlag"]:
+              if token not in app: raise SystemExit(f"Validation failed: {token}")
+          files[name] = app.encode("utf-8")
+          fd,tmp=tempfile.mkstemp(suffix=".tar.gz"); os.close(fd)
+          with tarfile.open(tmp,"w:gz") as out:
+              for m in members:
+                  if m.isfile(): out.addfile(m,io.BytesIO(files[m.name]))
+                  else: out.addfile(m)
+          os.replace(tmp,archive)
+          print("Replaced demo pricing with Stripe-backed country/plan/unit quote UI.")
+          PY
+      - name: Commit portal source archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz
+          git commit -m "Connect portal pricing calculator to live Stripe catalogue"
+          git push origin feature/complete-console-localization
