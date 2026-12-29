@@ -5,6 +5,7 @@ on:
       - feature/complete-console-localization
     paths:
       - .github/workflows/recover-portal-source.yml
+      - Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz
 permissions:
   contents: read
   actions: write
@@ -32,7 +33,11 @@ jobs:
           apps = list(out.rglob("App.tsx"))
           if len(apps) != 1:
               raise SystemExit(f"Expected one App.tsx, found {len(apps)}")
-          print(f"Extracted {len(members)} source files; console entry: {apps[0]}")
+          app = apps[0].read_text()
+          for token in ["billingCatalog", "/api/billing/catalog", "/api/billing/quote", "LANGUAGE_STORAGE_KEY"]:
+              if token not in app:
+                  raise SystemExit(f"Latest archive is missing expected implementation: {token}")
+          print(f"Extracted {len(members)} source files; verified Stripe pricing UI and persisted language in {apps[0]}")
           PY
       - uses: actions/upload-artifact@v4
         with:
