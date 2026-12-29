@@ -1,0 +1,98 @@
+name: Apply portal language persistence
+on:
+  push:
+    branches:
+      - feature/complete-console-localization
+    paths:
+      - .github/workflows/apply-portal-language-persistence.yml
+permissions:
+  contents: write
+jobs:
+  update-portal-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/complete-console-localization
+      - name: Patch archived Portal source
+        run: |
+          python3 - <<'PY'
+          import tarfile, tempfile, os
+          from pathlib import Path
+          archive = Path("Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz")
+          if not archive.exists():
+              raise SystemExit("Portal source archive is missing")
+          with tarfile.open(archive, "r:gz") as src:
+              members = src.getmembers()
+              files = {m.name: src.extractfile(m).read() for m in members if m.isfile()}
+          target = "recovered/portal/App.tsx"
+          if target not in files:
+              raise SystemExit(f"Expected source file missing: {target}")
+          app = files[target].decode("utf-8")
+          old_langs = 'const LANGS:{code:LangCode;flag:string;name:string}[]=[{code:"pl",flag:"🇵🇱",name:"Polski"},{code:"pt",flag:"🇧🇷",name:"Português"},{code:"en",flag:"🇬🇧",name:"English"},{code:"es",flag:"🇪🇸",name:"Español"},{code:"de",flag:"🇩🇪",name:"Deutsch"},{code:"fr",flag:"🇫🇷",name:"Français"}];'
+          new_langs = '''const LANGS:{code:LangCode;flag:string;name:string;country:string;countryEn:string}[]=[
+           {code:"pl",flag:"🇵🇱",name:"Polski",country:"Polska",countryEn:"Poland"},
+           {code:"pt",flag:"🇧🇷",name:"Português",country:"Brazylia",countryEn:"Brazil"},
+           {code:"en",flag:"🇬🇧",name:"English",country:"Wielka Brytania",countryEn:"United Kingdom"},
+           {code:"es",flag:"🇪🇸",name:"Español",country:"Hiszpania",countryEn:"Spain"},
+           {code:"de",flag:"🇩🇪",name:"Deutsch",country:"Niemcy",countryEn:"Germany"},
+           {code:"fr",flag:"🇫🇷",name:"Français",country:"Francja",countryEn:"France"}
+          ];
+          const LANGUAGE_STORAGE_KEY="serviceapp.property-manager.language.v1";
+          function detectInitialLanguage():LangCode{
+            try {
+              const saved=window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+              if(saved && LANGS.some(l=>l.code===saved)) return saved as LangCode;
+              const locale=(navigator.languages?.[0]||navigator.language||"en").toLowerCase();
+              const region=locale.split("-")[1]?.toUpperCase();
+              const byRegion:Record<string,LangCode>={PL:"pl",BR:"pt",PT:"pt",AO:"pt",MZ:"pt",ES:"es",MX:"es",AR:"es",CL:"es",CO:"es",PE:"es",DE:"de",AT:"de",CH:"de",FR:"fr",BE:"fr",GB:"en",US:"en",IE:"en",CA:"en",AU:"en",NZ:"en"};
+              if(region && byRegion[region]) return byRegion[region];
+              const base=locale.split("-")[0] as LangCode;
+              return LANGS.some(l=>l.code===base)?base:"en";
+            } catch { return "en"; }
+          }'''
+          if old_langs in app:
+              app = app.replace(old_langs, new_langs, 1)
+          elif "const LANGUAGE_STORAGE_KEY=" not in app:
+              raise SystemExit("Language catalogue changed unexpectedly; refusing unsafe patch")
+          old_state = '  const [lang,setLang]=useState<LangCode>("pl");'
+          new_state = '''  const [lang,setLang]=useState<LangCode>(detectInitialLanguage);
+            useEffect(()=>{ try{ window.localStorage.setItem(LANGUAGE_STORAGE_KEY,lang); }catch(e){ /* storage may be disabled; keep the in-session language */ } },[lang]);'''
+          if old_state in app:
+              app = app.replace(old_state, new_state, 1)
+          elif "useState<LangCode>(detectInitialLanguage)" not in app:
+              raise SystemExit("Language state changed unexpectedly; refusing unsafe patch")
+          old_change = 'function changeLanguage(code:LangCode){ setLang(code); setShowLangMenu(false);'
+          new_change = 'function changeLanguage(code:LangCode){ setLang(code); try{ window.localStorage.setItem(LANGUAGE_STORAGE_KEY,code); }catch(e){ /* storage may be disabled */ } setShowLangMenu(false);'
+          if old_change in app:
+              app = app.replace(old_change, new_change, 1)
+          old_menu = '<span className="text-xl">{l.flag}</span>{l.name}{lang===l.code'
+          new_menu = '<span className="text-xl">{l.flag}</span><span className="flex-1"><span className="block">{l.name}</span><span className="block text-[11px] text-slate-500">{l.country}</span></span>{lang===l.code'
+          if old_menu in app:
+              app = app.replace(old_menu, new_menu, 1)
+          old_settings = '<select className="input"><option>Polski</option><option>English</option><option>Português</option></select>'
+          new_settings = '<select className="input" value={lang} onChange={e=>changeLanguage(e.target.value as LangCode)}>{LANGS.map(l=><option key={l.code} value={l.code}>{l.flag} {l.name} — {l.country}</option>)}</select>'
+          if old_settings in app:
+              app = app.replace(old_settings, new_settings, 1)
+          for required in ["LANGUAGE_STORAGE_KEY","detectInitialLanguage","useState<LangCode>(detectInitialLanguage)","l.country"]:
+              if required not in app: raise SystemExit(f"Validation failed: {required}")
+          files[target] = app.encode("utf-8")
+          fd, tmp = tempfile.mkstemp(suffix=".tar.gz")
+          os.close(fd)
+          with tarfile.open(tmp, "w:gz") as out:
+              for m in members:
+                  if m.isfile():
+                      import io
+                      out.addfile(m, io.BytesIO(files[m.name]))
+                  else:
+                      out.addfile(m)
+          os.replace(tmp, archive)
+          print("Patched and validated archived Portal App.tsx")
+          PY
+      - name: Commit updated Portal archive
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz
+          git commit -m "Persist portal language and show country names"
+          git push origin feature/complete-console-localization
