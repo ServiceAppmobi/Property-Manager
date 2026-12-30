@@ -43,7 +43,6 @@ export default function ReservationModulesPanel({ membership, identity }:{member
 
   const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>identity.accessToken),[membership.tenantId,identity.accessToken]);
   const selectedModule=catalog.find(x=>x.key===moduleKey);
-  const selectedSetting=configured.find(x=>x.moduleKey===moduleKey);
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
     try {
