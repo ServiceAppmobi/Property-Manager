@@ -1,0 +1,28 @@
+name: Portal Premium Blue Refresh CI
+
+on:
+  push:
+    branches: [feature/portal-premium-blue-refresh]
+    paths:
+      - "src/Portal.Web/**"
+      - ".github/workflows/portal-premium-blue-refresh.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/Portal.Web/package.json
+      - name: Install dependencies
+        working-directory: src/Portal.Web
+        run: npm install --no-audit --no-fund
+      - name: Build Portal UI
+        working-directory: src/Portal.Web
+        run: npm run build
