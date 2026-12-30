@@ -50,6 +50,14 @@ jobs:
             },[]);
             useEffect(()=>{
               if(!billingCatalog.length)return;
+              const selectedAvailable=billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode===billingPlan&&x.isAvailable);
+              if(!selectedAvailable){
+                const firstAvailable=billingCatalog.find((x:any)=>x.countryCode===billingCountry&&x.isAvailable);
+                if(firstAvailable)setBillingPlan(firstAvailable.packageCode);
+              }
+            },[billingCatalog,billingCountry,billingPlan]);
+            useEffect(()=>{
+              if(!billingCatalog.length)return;
               let active=true;
               setBillingQuote(null);
               fetch("/api/billing/quote",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({countryCode:billingCountry,packageCode:billingPlan,unitCount:billingUnits})})
