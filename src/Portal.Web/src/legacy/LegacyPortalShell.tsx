@@ -55,7 +55,6 @@ export default function LegacyPortalShell() {
   const [billingUsage,setBillingUsage]=useState<RecordRow|null>(null);
   const [billingLoading,setBillingLoading]=useState(false);
   const [billingError,setBillingError]=useState<string|null>(null);
-  const [saving,setSaving]=useState(false);
   const requestNo=useRef(0);
   const selected=useMemo(()=>accounts.find(a=>a.id===selectedId)??null,[accounts,selectedId]);
   const activeModule=MODULES.find(m=>m.key===active)!;
@@ -71,7 +70,7 @@ export default function LegacyPortalShell() {
     setLoadingWorkspace(true);setError(null);setSuccess(null);setWorkspace(null);
     try{
       const data=await api.getAccountWorkspace<Workspace>(accountId,refresh);
-      if(seq===requestNo.current){setWorkspace(data??{});const s=parseSettings(data?.settings);setSettingsPlan(String(s.plan??s.purchasedService??""));setSettingsCurrency(String(s.currency??""));setEnabledModules(Array.isArray(s.enabledModules)?s.enabledModules.map(String):[]);}
+      if(seq===requestNo.current){setWorkspace(data??{});const s=parseSettings(data?.settings);setSettingsPlan(String(s.plan??s.purchasedService??data?.account?.purchasedService??data?.account?.new_purchasedservice??""));setSettingsCurrency(String(s.currency??data?.account?.currency??data?.account?.currencycode??data?.account?.transactioncurrencyidname??""));setEnabledModules(Array.isArray(s.enabledModules)?s.enabledModules.map(String):[]);}
     }catch(e){
       if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
       if(seq===requestNo.current)setError(e instanceof Error?e.message:"Nie udało się pobrać workspace CRM.");
@@ -133,27 +132,6 @@ export default function LegacyPortalShell() {
     }
   }
 
-  async function saveSettings(){
-    if(!selectedId)return;
-    if(!settingsPlan||!settingsCurrency||!enabledModules.length){setError("Nie zapisuję ustawień: CRM nie zwrócił pakietu, waluty i listy aktywnych modułów. Najpierw wymagane jest pobranie tych wartości z CRM.");return;}
-    setSaving(true);setError(null);setSuccess(null);
-    try{
-      const accountId=selectedId;const account=workspace?.account??{};
-      const result=await api.postCrmModule<{ok?:boolean}>("settings",{
-        accountName:String(account.name??selected?.name??""),
-        phone:String(account.telephone1??selected?.phone??""),
-        email:String(account.emailaddress1??selected?.email??""),
-        plan:settingsPlan,currency:settingsCurrency,
-        settingsJson:JSON.stringify({enabledModules,plan:settingsPlan,currency:settingsCurrency,updatedAt:new Date().toISOString()}),
-      },accountId);
-      if(!result||result.ok!==true)throw new Error("CRM nie potwierdził zapisu ustawień (oczekiwano odpowiedzi { ok: true }).");
-      setSuccess("Ustawienia wysłane do Dynamics CRM. Weryfikuję zapis przez ponowne pobranie danych.");
-      await loadWorkspace(accountId,true);
-    }catch(e){
-      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
-      setError(e instanceof Error?e.message:"Nie udało się zapisać ustawień CRM.");
-    }finally{setSaving(false);}
-  }
   async function logout(){try{await api.logout();}catch{/* continue navigation */}window.location.assign("/");}
 
   if(!sessionHint)return <main className="portal-shell min-h-screen flex items-center justify-center p-4"><section className="portal-frame w-full max-w-xl bg-white rounded-2xl border p-8"><div className="portal-brandbar"><b className="portal-brand-name">ServiceApp</b><span className="portal-security-chip">Dostęp chroniony</span></div><h1 className="text-2xl font-bold mt-8">Portal Zarządcy</h1><p className="text-sm text-slate-600 mt-3">Zaloguj się przez dotychczasowy ekran ServiceApp. Dostęp do kont i danych jest weryfikowany przez serwer.</p><a className="inline-block mt-6 rounded-xl bg-blue-700 text-white px-5 py-3 font-semibold" href="/?login=1">Przejdź do logowania</a></section></main>;
