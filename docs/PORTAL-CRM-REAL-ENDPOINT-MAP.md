@@ -1,0 +1,51 @@
+# Portal CRM endpoint map — verified production contract
+
+Date: 2026-12-30
+
+This document separates endpoints observed in the currently deployed `portal-amplify/assets/portal-crud.js` from capabilities that still need a backend contract. It is not a statement that production has been migrated.
+
+## Verified production routes
+
+| Route | Method | Observed contract | New Premium Blue UI |
+|---|---|---|---|
+| `/api/crm/my-accounts` | GET | JSON `{ accounts: [...] }`; each item has `id`, `name`, optional `phone`, `email`, `address`, `unitsCount`, `buildings` | Connected; account selector |
+| `/api/crm/account-workspace?accountId=...` | GET | CRM workspace; observed collections: `account`, `buildings`, `units`, `apartments`, `basements`, `garages`, `parkings`, `contacts`, `cases`, `announcements`, `votings`, `bookings`, `payments`, `advances`, `settings` | Connected; read views and counts |
+| `/api/crm/modules/contact` | POST | `{ accountId, name, phone, email, role, buildingId?, lokalId?, notes? }` | Connected; contact create |
+| `/api/crm/modules/case` | POST | `{ accountId, title, description }` | Connected; case create |
+| `/api/crm/modules/announcement` | POST | `{ accountId, title, body }` | Connected; announcement create |
+| `/api/crm/modules/voting` | POST | `{ accountId, title, question }` | Connected; voting create |
+| `/api/crm/modules/booking` | POST | `{ accountId, amenity, slot, resident, status }` | Connected; Pool/Gym booking create |
+| `/api/crm/modules/settings` | POST | `{ accountId, accountName, phone, email, plan, currency, settingsJson }`; old helper treats success only when response JSON has `ok: true` | Connected; CRM account settings |
+| `/api/auth/logout` | POST | Same-origin session logout | Connected |
+| `/api/portal/account-state?accountId=...` | GET | JSON `{ entries: { [key]: string } }` | Adapter available; UI state migration not yet activated |
+| `/api/portal/account-state` | POST | `{ accountId, entries }` | Adapter available; UI state migration not yet activated |
+| `/api/billing/catalog?currency=...` | GET | Live billing catalogue in existing portal backend | Not yet surfaced in UI |
+| `/api/billing/usage?accountId=...` | GET | Usage for account | Not yet surfaced in UI |
+| `/api/crm/me/photo` | GET | Authenticated user's CRM photo | Existing route observed; avatar not yet wired in new shell |
+| `/api/twilio/sms` | POST | `{ to, body }`; old helper records usage separately | Not wired; requires explicit send workflow and cost controls |
+
+The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader CRM collections and are used by the old administrative helper. They are intentionally not used as tenant account selectors or tenant contact sources. The tenant selector uses `my-accounts`; tenant records use the selected account's workspace.
+
+## Implemented in the Premium Blue branch
+
+- Existing same-origin portal session hint and server session requests; a 401 clears the hint and returns to the existing login.
+- Assigned-account list and remembered account ID.
+- Workspace reload on account switch, with request sequencing so a slow response for the previous account cannot overwrite the newly selected account.
+- Workspace views for dashboard, buildings, apartments, contacts, cases, announcements, voting, Pool/Gym bookings, finance payments, advances and CRM settings.
+- Writes only to the six observed CRM module endpoints above.
+- CRM settings save is considered successful only when the server returns `{ ok: true }`.
+
+## Not yet safely implementable from verified evidence
+
+The old Portal navigation contains additional product areas, including document/file management and signatures, calendar and videoconferences, chat, security/guest access, AI Receptionist, and service orders. The inspected CRM workspace does not return corresponding collections, and the inspected helper does not establish real write/read API contracts for those areas. The recovered demo frontend's generic records and local-only controls are not evidence of live CRM integration and must not be used as a substitute.
+
+The dedicated `ServiceApp-Backend-Web-Admin-Console` repository currently contains a minimal API shell with health endpoints and billing catalog/quote routes; its `Program.cs` does not register CRM, membership, document, chat, security, receptionist, or service-order endpoints. It therefore cannot currently serve as a verified replacement contract for those modules.
+
+## Security and release constraints
+
+- The account ID in the browser is a selector, not proof of authorization. Server-side membership validation must be verified for every endpoint before production release.
+- The inspected frontend proves same-origin cookie use, but does not prove backend authorization implementation. Treat server-side membership enforcement as **not yet verified**.
+- Do not use global CRM list routes to bypass assigned-account membership.
+- Do not create shadow copies of CRM-owned entities or use demo/sample records.
+- Do not fabricate Stripe account IDs, payment success, SMS delivery, or other external side effects.
+- No AWS/S3/CloudFront change or production deployment is authorized by this work.
