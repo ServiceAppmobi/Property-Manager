@@ -43,6 +43,11 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [blockStart,setBlockStart]=useState("");
   const [blockEnd,setBlockEnd]=useState("");
   const [blockReason,setBlockReason]=useState("");
+  const [reschedulingId,setReschedulingId]=useState<string|null>(null);
+  const [rescheduleStart,setRescheduleStart]=useState("");
+  const [rescheduleEnd,setRescheduleEnd]=useState("");
+  const [reschedulePartySize,setReschedulePartySize]=useState("1");
+  const [rescheduleReason,setRescheduleReason]=useState("");
 
   const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>identity.accessToken),[membership.tenantId,identity.accessToken]);
   const selectedModule=catalog.find(x=>x.key===moduleKey);
@@ -94,6 +99,17 @@ export default function ReservationModulesPanel({ membership, identity }:{member
       await client.createAvailabilityBlock(moduleKey,{resourceId:blockResourceId,startsAt:new Date(blockStart).toISOString(),endsAt:new Date(blockEnd).toISOString(),reason:blockReason.trim()});
       setBlockStart("");setBlockEnd("");setBlockReason("");setMessage("Blokada dostępności została zapisana.");await load();
     } catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zapisać blokady.");}
+  }
+
+  async function saveReschedule(e:React.FormEvent,id:string){
+    e.preventDefault();
+    if(!rescheduleStart||!rescheduleEnd)return;
+    const partySize=Number(reschedulePartySize);
+    if(!Number.isInteger(partySize)||partySize<1){setError("Liczba osób musi być dodatnią liczbą całkowitą.");return;}
+    try {
+      await client.rescheduleReservation(id,new Date(rescheduleStart).toISOString(),new Date(rescheduleEnd).toISOString(),partySize,rescheduleReason.trim()||undefined);
+      setReschedulingId(null);setMessage("Zapisano zmianę terminu rezerwacji.");await load();
+    } catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zmienić terminu rezerwacji.");}
   }
 
   async function decide(id:string,action:"approve"|"reject"|"cancel"|"complete"){
@@ -154,6 +170,14 @@ export default function ReservationModulesPanel({ membership, identity }:{member
         {calendar&&<div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{calendar.reservations.map(item=><article key={item.id} className="rounded-lg border p-3 text-xs">
           <b>{calendar.resources.find(r=>r.id===item.resourceId)?.name??"Zasób"}</b><p className="mt-1">{new Date(item.startsAt).toLocaleString()} – {new Date(item.endsAt).toLocaleTimeString()}</p><p className="mt-1">Status: {item.status} · osób: {item.partySize}</p>
           <div className="mt-2 flex flex-wrap gap-2">{item.status==="requested"&&<><button onClick={()=>void decide(item.id,"approve")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>void decide(item.id,"reject")} className="text-red-700 underline">Odrzuć</button></>}{["requested","confirmed"].includes(item.status)&&<button onClick={()=>void decide(item.id,"cancel")} className="text-red-700 underline">Anuluj</button>}{item.status==="confirmed"&&<button onClick={()=>void decide(item.id,"complete")} className="text-blue-700 underline">Zakończ</button>}</div>
+          {item.status==="requested"&&<><button type="button" onClick={()=>{setReschedulingId(item.id);setRescheduleStart(new Date(item.startsAt).toISOString().slice(0,16));setRescheduleEnd(new Date(item.endsAt).toISOString().slice(0,16));setReschedulePartySize(String(item.partySize));setRescheduleReason("");}} className="mt-2 text-blue-700 underline">Zmień termin</button>
+          {reschedulingId===item.id&&<form onSubmit={e=>void saveReschedule(e,item.id)} className="mt-2 grid gap-2 border-t pt-2 sm:grid-cols-2">
+            <label>Od<input type="datetime-local" value={rescheduleStart} onChange={e=>setRescheduleStart(e.target.value)} required className="input mt-1"/></label>
+            <label>Do<input type="datetime-local" value={rescheduleEnd} onChange={e=>setRescheduleEnd(e.target.value)} required className="input mt-1"/></label>
+            <label>Liczba osób<input type="number" min="1" value={reschedulePartySize} onChange={e=>setReschedulePartySize(e.target.value)} required className="input mt-1"/></label>
+            <label>Powód<input value={rescheduleReason} onChange={e=>setRescheduleReason(e.target.value)} maxLength={1000} className="input mt-1"/></label>
+            <div className="flex gap-2 sm:col-span-2"><button type="submit" className="rounded bg-blue-700 px-3 py-1 text-xs text-white">Zapisz termin</button><button type="button" onClick={()=>setReschedulingId(null)} className="rounded border px-3 py-1 text-xs">Anuluj</button></div>
+          </form>}</>}
         </article>)}{!calendar.reservations.length&&<p className="text-xs text-slate-500">Brak rezerwacji w wybranym okresie.</p>}</div>}
         <form onSubmit={addBlock} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
           <b className="text-xs sm:col-span-2">Blokada dostępności / zamknięcie techniczne</b>
