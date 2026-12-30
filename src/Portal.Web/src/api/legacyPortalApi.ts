@@ -116,6 +116,15 @@ export class LegacyPortalApiClient {
     }));
   }
 
+  postCrmModule<T = unknown>(module: "contact" | "case" | "announcement" | "booking" | "voting" | "settings", payload: Record<string, unknown>): Promise<T> {
+    const accountId = getLegacySelectedAccountId();
+    if (!accountId) throw new Error("Brak wybranego konta CRM dla tej operacji.");
+    return this.request<T>(`/api/crm/modules/${module}`, {
+      method: "POST",
+      body: JSON.stringify({ ...payload, accountId }),
+    });
+  }
+
   getAccountWorkspace<T = unknown>(accountId: string, refresh = false): Promise<T> {
     if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
     const query = new URLSearchParams({ accountId });
