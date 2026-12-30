@@ -33,6 +33,7 @@ The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader C
 - Workspace reload on account switch, with request sequencing so a slow response for the previous account cannot overwrite the newly selected account.
 - Workspace views for dashboard, buildings, apartments, contacts, cases, announcements, voting, Pool/Gym bookings, finance payments, advances and CRM settings.
 - Writes only to the six observed CRM module endpoints above.
+- Contact creation now also forwards optional `buildingId`, apartment `lokalId` (only when the selected CRM unit is typed `Mieszkanie`), and notes, matching the payload used by the production helper.
 - CRM settings save is considered successful only when the server returns `{ ok: true }`.
 - Authenticated CRM profile photo is displayed in the Premium Blue header through the existing same-origin `/api/crm/me/photo` route.
 - The new shell has a read-only `Cennik i wykorzystanie` view using the existing `/api/billing/catalog` and selected-account `/api/billing/usage` endpoints. It displays only server-returned rows; it does not use the legacy browser helper's hardcoded fallback prices, create checkout sessions, synchronize Stripe products, or record usage. It supports both the existing `plans` response and the new dedicated API's country-aware `prices` response (`countryCode`, `packageCode`, `currencyCode`, `unitAmountMinor`, `minimumAmountMinor`, `isAvailable`).
