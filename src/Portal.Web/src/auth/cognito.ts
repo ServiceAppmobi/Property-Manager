@@ -45,4 +45,5 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
     .map(item => ({ tenantId: item.tenantId, tenantName: item.tenantName || "Wspólnota", countryCode: item.countryCode || "", role: "manager" as const }));
   return { username: user.username, sub: user.userId, accessToken: token, memberships };
 }
+export async function getPortalAccessToken(): Promise<string | null> { const session = await fetchAuthSession(); return session.tokens?.accessToken?.toString() ?? null; }
 export async function portalSignOut() { await signOut(); }
