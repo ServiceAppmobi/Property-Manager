@@ -64,8 +64,8 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     let hours:ReservationPolicy["operatingHours"];
     try {hours=JSON.parse(operatingHours);if(!hours||typeof hours!=="object"||Array.isArray(hours))throw new Error();}
     catch {setError("Godziny otwarcia muszą być poprawnym obiektem JSON z dniami tygodnia i przedziałami start/end.");return;}
-    const cap=Number(capacity),slot=Number(slotMinutes),maximum=Number(maximumMinutes),horizon=Number(horizonDays),lead=Number(leadMinutes),cancel=Number(cancellationMinutes),turnover=Number(turnoverMinutes),party=Number(maximumPartySize);
-    if([cap,slot,maximum,horizon,lead,cancel,turnover,party].some(v=>!Number.isInteger(v))||cap<1||slot<1||maximum<slot||horizon<1||lead<0||cancel<0||turnover<0){setError("Uzupełnij wszystkie wartości liczbowe; slot, czas maksymalny i horyzont muszą być dodatnie, a czasy wyprzedzenia i przerwy nieujemne.");return;}
+    const cap=Number(capacity),slot=Number(slotMinutes),maximum=Number(maximumMinutes),horizon=Number(horizonDays),lead=Number(leadMinutes),cancel=Number(cancellationMinutes),turnover=Number(turnoverMinutes);
+    if([cap,slot,maximum,horizon,lead,cancel,turnover].some(v=>!Number.isInteger(v))||cap<1||slot<1||maximum<slot||horizon<1||lead<0||cancel<0||turnover<0){setError("Uzupełnij wszystkie wartości liczbowe; slot, czas maksymalny i horyzont muszą być dodatnie, a czasy wyprzedzenia i przerwy nieujemne.");return;}
     const policy:ReservationPolicy={timeZoneId:timeZone.trim(),slotDurationMinutes:slot,maximumReservationMinutes:maximum,bookingHorizonDays:horizon,minimumLeadTimeMinutes:lead,cancellationDeadlineMinutes:cancel,capacity:cap,turnoverBufferMinutes:turnover,requiresApproval:requiresApproval==="yes",operatingHours:hours};
     try {
       await client.createResource(moduleKey,{communityId:membership.tenantId,name:name.trim(),description:description.trim()||null,capacity:cap,policy,attributes:{},moduleOptions:{}});
