@@ -23,6 +23,10 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [error,setError]=useState<string|null>(null);
   const [message,setMessage]=useState<string|null>(null);
   const [showResource,setShowResource]=useState(false);
+  const [editingResourceId,setEditingResourceId]=useState<string|null>(null);
+  const [editName,setEditName]=useState("");
+  const [editDescription,setEditDescription]=useState("");
+  const [editActive,setEditActive]=useState(true);
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
   const [capacity,setCapacity]=useState("");
@@ -76,6 +80,14 @@ export default function ReservationModulesPanel({ membership, identity }:{member
 
 
 
+  async function saveResourceEdit(e:React.FormEvent,resource:ReservationResource){
+    e.preventDefault();
+    try {
+      await client.updateResource(moduleKey,resource.id,{name:editName.trim(),description:editDescription.trim()||null,capacity:resource.capacity,active:editActive});
+      setEditingResourceId(null);setMessage("Zapisano zmiany zasobu.");await load();
+    } catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się edytować zasobu.");}
+  }
+
   async function addBlock(e:React.FormEvent){
     e.preventDefault();if(!blockResourceId||!blockStart||!blockEnd||!blockReason.trim())return;
     try {
@@ -111,6 +123,13 @@ export default function ReservationModulesPanel({ membership, identity }:{member
           {resource.description&&<p className="mt-1 text-xs text-slate-600">{resource.description}</p>}
           <p className="mt-2 text-xs text-slate-500">Pojemność: {resource.capacity} · Slot: {resource.slotDurationMinutes} min · Maks.: {resource.maximumReservationMinutes} min</p>
           <button type="button" onClick={()=>client.updateResource(moduleKey,resource.id,{name:resource.name,description:resource.description,capacity:resource.capacity,active:!resource.active}).then(load).catch(e=>setError(e instanceof Error?e.message:"Nie udało się zmienić zasobu."))} className="mt-2 text-xs text-blue-700 underline">{resource.active?"Dezaktywuj":"Aktywuj"}</button>
+          <button type="button" onClick={()=>{setEditingResourceId(resource.id);setEditName(resource.name);setEditDescription(resource.description??"");setEditActive(resource.active);}} className="ml-3 mt-2 text-xs text-blue-700 underline">Edytuj</button>
+          {editingResourceId===resource.id&&<form onSubmit={e=>void saveResourceEdit(e,resource)} className="mt-3 grid gap-2 border-t pt-2">
+            <input value={editName} onChange={e=>setEditName(e.target.value)} required maxLength={200} className="input" aria-label="Nazwa zasobu"/>
+            <input value={editDescription} onChange={e=>setEditDescription(e.target.value)} maxLength={2000} className="input" aria-label="Opis zasobu"/>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editActive} onChange={e=>setEditActive(e.target.checked)}/> Zasób aktywny</label>
+            <div className="flex gap-2"><button type="submit" className="rounded bg-blue-700 px-3 py-1 text-xs text-white">Zapisz</button><button type="button" onClick={()=>setEditingResourceId(null)} className="rounded border px-3 py-1 text-xs">Anuluj</button></div>
+          </form>}
         </article>)}
         {!resources.length&&<p className="text-xs text-slate-500 sm:col-span-2">Brak zasobów skonfigurowanych dla tego modułu.</p>}
       </div>
