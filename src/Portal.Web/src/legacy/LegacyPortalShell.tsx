@@ -55,6 +55,7 @@ export default function LegacyPortalShell() {
   const [billingUsage,setBillingUsage]=useState<RecordRow|null>(null);
   const [billingLoading,setBillingLoading]=useState(false);
   const [billingError,setBillingError]=useState<string|null>(null);
+  const [billingRefresh,setBillingRefresh]=useState(0);
   const requestNo=useRef(0);
   const selected=useMemo(()=>accounts.find(a=>a.id===selectedId)??null,[accounts,selectedId]);
   const activeModule=MODULES.find(m=>m.key===active)!;
@@ -98,17 +99,22 @@ export default function LegacyPortalShell() {
     if(active!=="pricing"||!selectedId)return;
     let alive=true;
     setBillingLoading(true);setBillingError(null);setBillingCatalog(null);setBillingUsage(null);
-    Promise.all([api.getBillingCatalog<RecordRow>(),api.getBillingUsage<RecordRow>(selectedId)]).then(([catalog,usage])=>{
+    Promise.allSettled([api.getBillingCatalog<RecordRow>(),api.getBillingUsage<RecordRow>(selectedId)]).then(results=>{
       if(!alive)return;
-      setBillingCatalog(catalog??null);
-      setBillingUsage(usage&&typeof usage.usage==="object"&&usage.usage!==null?usage.usage as RecordRow:usage??null);
-    }).catch(e=>{
-      if(!alive)return;
-      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
-      setBillingError(e instanceof Error?e.message:"Nie udało się pobrać cennika lub wykorzystania.");
+      const [catalogResult,usageResult]=results;
+      const errors:string[]=[];
+      if(catalogResult.status==="fulfilled")setBillingCatalog(catalogResult.value??null);
+      else if(catalogResult.reason instanceof LegacyPortalApiError&&catalogResult.reason.status===401){expireSession();return;}
+      else errors.push(catalogResult.reason instanceof Error?catalogResult.reason.message:"Nie udało się pobrać katalogu cen.");
+      if(usageResult.status==="fulfilled"){
+        const usage=usageResult.value;
+        setBillingUsage(usage&&typeof usage.usage==="object"&&usage.usage!==null?usage.usage as RecordRow:usage??null);
+      }else if(usageResult.reason instanceof LegacyPortalApiError&&usageResult.reason.status===401){expireSession();return;}
+      else errors.push(usageResult.reason instanceof Error?usageResult.reason.message:"Nie udało się pobrać wykorzystania konta.");
+      if(errors.length)setBillingError(errors.join(" "));
     }).finally(()=>{if(alive)setBillingLoading(false);});
     return()=>{alive=false;};
-  },[active,selectedId,expireSession]);
+  },[active,selectedId,expireSession,billingRefresh]);
 
   async function submitModule(module:"contact"|"case"|"announcement"|"booking"|"voting"){
     if(!selectedId)return;const accountId=selectedId;setError(null);setSuccess(null);
@@ -167,7 +173,7 @@ export default function LegacyPortalShell() {
         </div>}
       </div>}
       {!loadingWorkspace&&workspace&&active==="settings"&&<div className="mt-5 rounded-xl border p-4 space-y-4"><div><h2 className="text-lg font-bold">Ustawienia konta w Dynamics CRM</h2><p className="text-sm text-slate-500 mt-1">Wartości są pobierane z workspace CRM. Nie podstawiam domyślnie pakietu, waluty ani uprawnień modułów.</p></div><dl className="grid md:grid-cols-2 gap-3 text-sm"><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Pakiet z CRM</dt><dd className="font-semibold mt-1">{settingsPlan||"Brak wartości w CRM"}</dd></div><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Waluta z CRM</dt><dd className="font-semibold mt-1">{settingsCurrency||"Brak wartości w CRM"}</dd></div></dl><div><h3 className="text-sm font-semibold mb-2">Moduły zwrócone przez CRM jako aktywne</h3>{enabledModules.length?<div className="flex flex-wrap gap-2">{enabledModules.map(m=><span key={m} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">{m}</span>)}</div>:<p className="text-sm text-slate-500">CRM nie zwrócił listy aktywnych modułów. Nie pokazuję ani nie włączam domyślnych uprawnień.</p>}</div><p className="text-xs text-slate-500">Edycja uprawnień i pakietów pozostaje wyłączona do czasu podłączenia zweryfikowanej walidacji dostępności kraju i aktywnych cen Stripe.</p></div>}
-      {!loadingWorkspace&&workspace&&active==="pricing"&&<div className="mt-5 space-y-4"><div className="rounded-xl border p-4"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Aktywny katalog cen</h2><button onClick={()=>{setActive("overview");setTimeout(()=>setActive("pricing"),0);}} className="text-sm text-blue-800 underline">Odśwież</button></div>{billingLoading&&<p className="py-4 text-sm text-slate-500">Pobieranie danych z istniejącego katalogu…</p>}{billingError&&<p role="alert" className="mt-3 text-sm text-red-700">{billingError}</p>}{!billingLoading&&!billingError&&billingCatalog&&<><p className="text-xs text-slate-500 mt-1">Waluta katalogu: {str(field(billingCatalog,"currency","currencyCode"))}</p><RecordTable items={list(billingCatalog.plans)} columns={[{label:"Pakiet",keys:["name","displayName","id","packageCode"]},{label:"Cena jednostkowa",keys:["pricePerUnit","pricePerUnitBrl","unitAmount","unitAmountMinor"]},{label:"Minimum miesięczne",keys:["minimumMonthly","minimumMonthlyBrl","minimumAmount","minimumAmountMinor"]},{label:"Waluta",keys:["currency","currencyCode"]},{label:"Dostępność CRM",keys:["isAvailable","available"]}]}/><p className="text-xs text-slate-500 mt-2">Wyświetlane są wyłącznie rekordy zwrócone przez endpoint katalogu. Brak danych nie jest uzupełniany cenami przykładowymi.</p></>}{!billingLoading&&!billingError&&!billingCatalog&&<p className="py-4 text-sm text-slate-500">Endpoint nie zwrócił katalogu.</p>}</div><div className="rounded-xl border p-4"><h2 className="text-lg font-bold mb-3">Wykorzystanie konta</h2>{billingLoading?<p className="text-sm text-slate-500">Pobieranie…</p>:billingUsage?<dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{Object.entries(billingUsage).map(([k,v])=><div key={k} className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">Brak danych o wykorzystaniu dla wybranego konta.</p>}</div></div>}
+      {!loadingWorkspace&&workspace&&active==="pricing"&&<div className="mt-5 space-y-4"><div className="rounded-xl border p-4"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Aktywny katalog cen</h2><button onClick={()=>setBillingRefresh(v=>v+1)} className="text-sm text-blue-800 underline">Odśwież</button></div>{billingLoading&&<p className="py-4 text-sm text-slate-500">Pobieranie danych z istniejącego katalogu…</p>}{billingError&&<p role="alert" className="mt-3 text-sm text-red-700">{billingError}</p>}{!billingLoading&&!billingError&&billingCatalog&&<><p className="text-xs text-slate-500 mt-1">Waluta katalogu: {str(field(billingCatalog,"currency","currencyCode"))}</p><RecordTable items={list(billingCatalog.plans)} columns={[{label:"Pakiet",keys:["name","displayName","id","packageCode"]},{label:"Cena jednostkowa",keys:["pricePerUnit","pricePerUnitBrl","unitAmount","unitAmountMinor"]},{label:"Minimum miesięczne",keys:["minimumMonthly","minimumMonthlyBrl","minimumAmount","minimumAmountMinor"]},{label:"Waluta",keys:["currency","currencyCode"]},{label:"Dostępność CRM",keys:["isAvailable","available"]}]}/><p className="text-xs text-slate-500 mt-2">Wyświetlane są wyłącznie rekordy zwrócone przez endpoint katalogu. Brak danych nie jest uzupełniany cenami przykładowymi.</p></>}{!billingLoading&&!billingError&&!billingCatalog&&<p className="py-4 text-sm text-slate-500">Endpoint nie zwrócił katalogu.</p>}</div><div className="rounded-xl border p-4"><h2 className="text-lg font-bold mb-3">Wykorzystanie konta</h2>{billingLoading?<p className="text-sm text-slate-500">Pobieranie…</p>:billingUsage?<dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{Object.entries(billingUsage).map(([k,v])=><div key={k} className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">Brak danych o wykorzystaniu dla wybranego konta.</p>}</div></div>}
       {!loadingWorkspace&&!workspace&&selected&&<p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
       {!selected&&!loadingAccounts&&<p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
       <div className="mt-6 flex justify-end"><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież wszystkie dane wspólnoty</button></div>
