@@ -12,10 +12,10 @@ export interface CreateReservation { resourceId:string; startsAt:string; endsAt:
 export interface CreateAvailabilityBlock { resourceId:string; startsAt:string; endsAt:string; reason:string; }
 export class ReservationApiError extends Error { constructor(public readonly status:number,message:string){super(message);this.name="ReservationApiError";} }
 export class ReservationApiClient {
-  constructor(private readonly baseUrl:string,private readonly tenantId:string,private readonly getAccessToken:()=>string|null){if(!tenantId.trim())throw new Error("Brak identyfikatora wspólnoty.");}
+  constructor(private readonly baseUrl:string,private readonly tenantId:string,private readonly getAccessToken:()=>string|null|Promise<string|null>){if(!tenantId.trim())throw new Error("Brak identyfikatora wspólnoty.");}
   private path(suffix:string):string{return `/api/v1/tenants/${encodeURIComponent(this.tenantId)}${suffix}`;}
   private async request<T>(suffix:string,init:RequestInit={}):Promise<T>{
-    const token=this.getAccessToken();if(!token)throw new ReservationApiError(401,"Sesja wygasła. Zaloguj się ponownie.");
+    let token:string|null;try{token=await this.getAccessToken();}catch{throw new ReservationApiError(401,"Sesja wygasła. Zaloguj się ponownie.");}if(!token)throw new ReservationApiError(401,"Sesja wygasła. Zaloguj się ponownie.");
     const headers=new Headers(init.headers);headers.set("Accept","application/json");headers.set("Authorization",`Bearer ${token}`);if(init.body!==undefined)headers.set("Content-Type","application/json");
     let response:Response;try{response=await fetch(new URL(this.path(suffix),this.baseUrl),{...init,headers,credentials:"omit",redirect:"error",cache:"no-store"});}catch{throw new ReservationApiError(0,"Nie można połączyć się z API Portalu.");}
     if(!response.ok){const messages:Record<number,string>={400:"Dane żądania są nieprawidłowe.",401:"Sesja wygasła. Zaloguj się ponownie.",403:"Nie masz aktywnego uprawnienia do tej wspólnoty.",404:"Nie znaleziono wskazanego modułu lub zasobu.",409:"Operacja koliduje z istniejącą rezerwacją lub regułami dostępności.",503:"Usługa CRM lub baza rezerwacji jest chwilowo niedostępna."};throw new ReservationApiError(response.status,messages[response.status]??"Nie udało się wykonać operacji.");}
