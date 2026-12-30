@@ -95,15 +95,6 @@ export default function PortalGate() {
       setModuleError(err instanceof Error?err.message:"Nie udało się zweryfikować dostępu do wspólnoty.");
     } finally { setLoadingData(false); }
   }
-  async function loadTenantTimeZone(membership:PortalMembership,currentIdentity:PortalIdentity){
-    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    setTimeZoneLoading(true);
-    try{
-      const settings=await client.getTenantSettings();
-      setCommunityTimeZone(settings.timeZone??"");
-    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się pobrać strefy czasowej wspólnoty.");}
-    finally{setTimeZoneLoading(false);}
-  }
   async function saveTenantTimeZone(){
     if(!selected||!identity||!communityTimeZone.trim())return;
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));
