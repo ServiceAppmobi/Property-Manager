@@ -42,7 +42,7 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
   const memberships = payload.memberships
     .filter((item): item is { tenantId: string; tenantName?: string; countryCode?: string } =>
       typeof item.tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.tenantId))
-    .map(item => ({ tenantId: item.tenantId, tenantName: item.tenantName || "Wspólnota", countryCode: item.countryCode || "", role: "manager" as const }));
+    .map(item => ({ tenantId: item.tenantId, tenantName: item.tenantName || `Wspólnota · ${item.tenantId.slice(0,8)}`, countryCode: item.countryCode || "", role: "manager" as const }));
   return { username: user.username, sub: user.userId, accessToken: token, memberships };
 }
 export async function getPortalAccessToken(): Promise<string | null> { const session = await fetchAuthSession(); return session.tokens?.accessToken?.toString() ?? null; }
