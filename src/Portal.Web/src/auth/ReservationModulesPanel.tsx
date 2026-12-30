@@ -4,7 +4,7 @@ import {
   type ReservationModuleKey, type ReservationModuleSetting, type ReservationResource,
   type ReservationCalendar, type ReservationPolicy,
 } from "../api/reservationApi";
-import type { PortalIdentity, PortalMembership } from "./cognito";
+import { getPortalAccessToken, type PortalIdentity, type PortalMembership } from "./cognito";
 
 const MODULE_LABELS: Record<ReservationModuleKey,string> = {
   pool:"Pool", gym:"Gym", ev_charger:"EV Charger", guest_parking:"Guest Parking",
@@ -49,7 +49,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [reschedulePartySize,setReschedulePartySize]=useState("1");
   const [rescheduleReason,setRescheduleReason]=useState("");
 
-  const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>identity.accessToken),[membership.tenantId,identity.accessToken]);
+  const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>getPortalAccessToken()),[membership.tenantId]);
   const selectedModule=catalog.find(x=>x.key===moduleKey);
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
