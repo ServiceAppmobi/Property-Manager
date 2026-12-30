@@ -189,10 +189,10 @@ export default function PortalGate() {
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
         {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
           <div className="portal-membership-grid grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
-            <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
+            <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode ? m.countryCode + " · " : ""}Dostęp zarządczy</span>
           </button>)}</div>}
         {selected && <section className="portal-selected-workspace mt-5 border-t pt-5">
-          <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
+          <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Poziom uprawnień: dostęp zarządczy{selected.countryCode ? " · " + selected.countryCode : ""}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
           <ReservationModulesPanel membership={selected} identity={identity} />
           {false && <>
           <section className="portal-panel mt-4 rounded-xl border p-3">
