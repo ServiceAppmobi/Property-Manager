@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getLegacySelectedAccountId,
   hasLegacyPortalSessionHint,
   LegacyPortalApiClient,
+  LegacyPortalApiError,
   setLegacySelectedAccountId,
   type LegacyCrmAccount,
 } from "../api/legacyPortalApi";
