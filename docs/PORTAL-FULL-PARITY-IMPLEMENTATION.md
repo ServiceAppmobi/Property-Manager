@@ -1,4 +1,33 @@
-# Full Portal replacement — functional parity implementation plan
+## Mandatory additional reservation modules (user-confirmed scope, 2026-12-30)
+
+These eight modules are **new mandatory scope** for the replacement Portal. They are not represented as already-existing production modules, and their presence in this register does not claim that they have been implemented. The replacement is incomplete until each has its own user-facing module, independently addressable calendar/reservation workflow where applicable, real server-backed persistence, tenant/community scoping, role/permission checks, and tested lifecycle operations.
+
+| Required module | Resource identity | Minimum module-specific capabilities | Calendar/reservation requirement |
+|---|---|---|---|
+| EV Charger | Charger / charging point | Charger inventory, connector/port, operational state, availability, reservation policy, usage/session reference where integration exists | Dedicated charger availability and reservation calendar; prevent overlapping reservations per reservable connector |
+| Guest Parking | Guest parking space | Space inventory, visitor/vehicle details subject to privacy minimization, time limits, eligibility, approval and occupancy state | Dedicated parking-space calendar; enforce capacity and no overlapping allocation |
+| Spa & Sauna | Spa / sauna slot or room | Configurable opening hours, slot length, capacity, cleaning/turnover buffers, house rules and approval policy | Dedicated slot calendar with capacity-aware reservations |
+| Courts & Fields | Court / field | Sport/type, location, operating hours, slot duration, capacity, maintenance blocks and rules | Dedicated court/field calendar; no conflicting allocations |
+| Community Hall | Hall / room | Capacity, permitted event types, setup/cleanup buffers, approval, fees only where enabled by approved policy | Dedicated hall calendar and event booking lifecycle |
+| Grill & Garden | Grill / garden area | Area/equipment, capacity, hours, weather/maintenance closure controls, cleanup buffers and rules | Dedicated area calendar and capacity-aware reservations |
+| Coworking | Coworking desk / room | Desk/room inventory, seat capacity, opening hours, booking duration and member eligibility | Dedicated desk/room calendar with capacity and overlap enforcement |
+| Work Room | Work room / meeting room | Room capacity, equipment, opening hours, slot length, buffers and approval rules | Dedicated room calendar with capacity and overlap enforcement |
+
+### Shared lifecycle and controls required in every module
+
+- Create, view, edit, approve, reject, cancel and close reservations, according to the module's configured policy and actor permissions.
+- Configure resource inventory, community assignment, operating hours, blackout/maintenance periods, slot length, booking horizon, lead time, cancellation deadline, capacity and per-user limits.
+- Distinguish pending/requested, confirmed, rejected, cancelled and completed states; retain actor, timestamps, reason and audit history.
+- Enforce server-side tenant and community membership on every read and write. Browser-provided tenant/community/resource IDs are selectors only, never authorization.
+- Prevent double-booking and capacity overrun transactionally in the backend, including concurrent requests.
+- Support independent module enablement and role permissions without hiding or collapsing the module into a generic undifferentiated calendar.
+- Preserve Pool and Gym as separate existing modules with their own policies, calendars, operational settings and workflows. Do not replace them with one generic "amenities" screen.
+- Do not use demo seeds, browser-only storage, fake confirmations or invented integrations. Resource availability and reservation state must come from the real Portal backend and its approved data sources.
+- Keep CRM authoritative for CRM-owned communities and membership. Portal operational resources and reservations may be Portal-owned only where the data ownership contract explicitly assigns them to Portal; do not shadow CRM-owned entities.
+
+### Architecture guardrails
+
+A shared resource/reservation engine may implement common primitives, but each module must have a stable module type, its own policy/configuration, calendar route/view, permissions and validation. Shared code must not erase module-specific constraints (e.g. charger connector exclusivity, parking duration, spa capacity, court slot duration, hall setup buffers, garden cleanup, coworking seat capacity, meeting-room equipment). Use transactional overlap/capacity enforcement in the backend, not UI-only checks. Keep the existing Pool/Gym CRM integration contract intact until its server-side behavior and migration path are verified.
 
 ## Objective
 Replace the legacy `/portal/` user interface with the new Premium Blue Portal while preserving every currently exposed production module, its real data source, account/tenant scoping, authorization, integrations and workflows. This is a replacement programme, not an MVP-only release.
