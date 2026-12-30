@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ReservationApiClient, ReservationApiError, type ReservationModuleDefinition,
   type ReservationModuleKey, type ReservationModuleSetting, type ReservationResource,
-  type ReservationCalendar, type ReservationPolicy,
+  type ReservationCalendar, type ReservationPolicy, type ReservationModulePolicy,
 } from "../api/reservationApi";
 import { getPortalAccessToken, type PortalIdentity, type PortalMembership } from "./cognito";
 
@@ -51,6 +51,8 @@ export default function ReservationModulesPanel({ membership, identity }:{member
 
   const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>getPortalAccessToken()),[membership.tenantId]);
   const selectedModule=catalog.find(x=>x.key===moduleKey);
+  const selectedSetting=configured.find(x=>x.moduleKey===moduleKey);
+  const moduleEnabled=selectedSetting?.enabled??false;
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
     try {
@@ -71,6 +73,19 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     finally { setLoading(false); }
   },[client,moduleKey,from]);
   useEffect(()=>{void load();},[load]);
+  useEffect(()=>{
+    if(!selectedSetting)return;
+    let hours:unknown=selectedSetting.operatingHours;
+    if(typeof hours==="string"){try{hours=JSON.parse(hours);}catch{hours="";}}
+    setTimeZone(selectedSetting.timeZoneId??"");
+    setHorizonDays(String(selectedSetting.bookingHorizonDays??""));
+    setLeadMinutes(String(selectedSetting.minimumLeadTimeMinutes??""));
+    setCancellationMinutes(String(selectedSetting.cancellationDeadlineMinutes??""));
+    setRequiresApproval(selectedSetting.requiresApproval?"yes":"no");
+    setOperatingHours(hours&&typeof hours==="object"?JSON.stringify(hours,null,2):"");
+  },[selectedSetting,moduleKey]);
+
+
 
   async function createResource(e:React.FormEvent){
     e.preventDefault();setError(null);setMessage(null);
@@ -96,6 +111,18 @@ export default function ReservationModulesPanel({ membership, identity }:{member
       await client.updateResource(moduleKey,resource.id,{name:editName.trim(),description:editDescription.trim()||null,capacity:resource.capacity,active:editActive});
       setEditingResourceId(null);setMessage("Zapisano zmiany zasobu.");await load();
     } catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się edytować zasobu.");}
+  }
+
+  async function saveModuleSettings(enabled=moduleEnabled){
+    if(!selectedSetting||!timeZone.trim()||!requiresApproval||!operatingHours.trim()){setError("Uzupełnij wszystkie ustawienia modułu i rzeczywiste godziny otwarcia.");return;}
+    let hours:ReservationModulePolicy["operatingHours"];
+    try{hours=JSON.parse(operatingHours);if(!hours||typeof hours!=="object"||Array.isArray(hours))throw new Error();}
+    catch{setError("Godziny otwarcia muszą być poprawnym obiektem JSON.");return;}
+    const horizon=Number(horizonDays),lead=Number(leadMinutes),cancel=Number(cancellationMinutes);
+    if(!Number.isInteger(horizon)||horizon<1||!Number.isInteger(lead)||lead<0||!Number.isInteger(cancel)||cancel<0){setError("Horyzont musi być dodatni, a wyprzedzenie i termin anulowania nieujemne liczby całkowite.");return;}
+    const policy:ReservationModulePolicy={timeZoneId:timeZone.trim(),bookingHorizonDays:horizon,minimumLeadTimeMinutes:lead,cancellationDeadlineMinutes:cancel,requiresApproval:requiresApproval==="yes",operatingHours:hours};
+    try{await client.updateModuleSettings(moduleKey,enabled,policy);setMessage("Zapisano politykę modułu.");await load();}
+    catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zapisać ustawień modułu.");}
   }
 
   async function addBlock(e:React.FormEvent){
@@ -136,8 +163,19 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     </div>
     <div className="mt-4 rounded-xl border border-slate-200 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{MODULE_LABELS[moduleKey]}</h3><p className="text-xs text-slate-500">{selectedModule?.resourceUnit??"Zasoby i rezerwacje"}</p></div><div className="flex gap-2">
+        {selectedSetting&&<button type="button" onClick={()=>void saveModuleSettings(!moduleEnabled)} className="rounded-lg border px-3 py-2 text-xs">{moduleEnabled?"Wyłącz moduł":"Włącz moduł"}</button>}
         <button type="button" onClick={()=>setShowResource(v=>!v)} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">{showResource?"Zamknij formularz":"Dodaj zasób"}</button>
       </div></div>
+      {selectedSetting&&<form onSubmit={e=>{e.preventDefault();void saveModuleSettings(moduleEnabled);}} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+        <b className="text-sm sm:col-span-2">Polityka modułu</b>
+        <label className="text-xs">Strefa czasowa IANA<input value={timeZone} onChange={e=>setTimeZone(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs">Horyzont rezerwacji (dni)<input type="number" min="1" value={horizonDays} onChange={e=>setHorizonDays(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs">Minimalne wyprzedzenie (min)<input type="number" min="0" value={leadMinutes} onChange={e=>setLeadMinutes(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs">Termin anulowania (min)<input type="number" min="0" value={cancellationMinutes} onChange={e=>setCancellationMinutes(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs sm:col-span-2">Zatwierdzanie rezerwacji<select value={requiresApproval} onChange={e=>setRequiresApproval(e.target.value)} required className="input mt-1"><option value="">Wybierz ustawienie</option><option value="yes">Wymagaj zatwierdzenia</option><option value="no">Nie wymagaj zatwierdzenia</option></select></label>
+        <label className="text-xs sm:col-span-2">Godziny otwarcia — JSON<textarea rows={5} value={operatingHours} onChange={e=>setOperatingHours(e.target.value)} required className="input mt-1 font-mono text-xs"/></label>
+        <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white sm:col-span-2">Zapisz politykę modułu</button>
+      </form>}
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {resources.map(resource=><article key={resource.id} className="rounded-lg border border-slate-200 p-3 text-sm">
           <div className="flex items-start justify-between gap-2"><b>{resource.name}</b><span className={resource.active?"text-blue-700":"text-slate-500"}>{resource.active?"Aktywny":"Nieaktywny"}</span></div>
