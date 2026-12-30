@@ -74,7 +74,7 @@ jobs:
                 </label>
                 <label className="block"><span className="block text-xs font-bold mb-1.5">Pakiet</span>
                   <select className="input" value={billingPlan} onChange={e=>setBillingPlan(e.target.value)}>
-                    <option value="basic">Basic</option><option value="pro">Pro</option><option value="enterprise">Enterprise</option>
+                    <option value="basic" disabled={!billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="basic"&&x.isAvailable)}>Basic{billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="basic"&&!x.isAvailable)?" — niedostępny w tym kraju":""}</option><option value="pro" disabled={!billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="pro"&&x.isAvailable)}>Pro{billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="pro"&&!x.isAvailable)?" — niedostępny w tym kraju":""}</option><option value="enterprise" disabled={!billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="enterprise"&&x.isAvailable)}>Enterprise{billingCatalog.some((x:any)=>x.countryCode===billingCountry&&x.packageCode==="enterprise"&&!x.isAvailable)?" — niedostępny w tym kraju":""}</option>
                   </select>
                 </label>
                 <label className="block"><span className="block text-xs font-bold mb-1.5">Liczba lokali</span>
