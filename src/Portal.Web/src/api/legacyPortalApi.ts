@@ -68,15 +68,11 @@ export function setLegacySelectedAccountId(accountId: string): void {
 export class LegacyPortalApiClient {
   private async request<T>(
     path: string,
-    accountId?: string,
     init: RequestInit = {},
   ): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/json");
 
-    // Match the deployed portal contract: same-origin session cookie and
-    // X-ServiceApp-Account-Id for account-scoped operations.
-    if (accountId) headers.set("X-ServiceApp-Account-Id", accountId);
     if (init.body !== undefined) headers.set("Content-Type", "application/json");
 
     const response = await fetch(path, {
@@ -99,6 +95,8 @@ export class LegacyPortalApiClient {
       );
     }
     if (response.status === 204) return undefined as T;
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return undefined as T;
     return (await response.json()) as T;
   }
 
@@ -122,12 +120,22 @@ export class LegacyPortalApiClient {
     if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
     const query = new URLSearchParams({ accountId });
     if (refresh) query.set("refresh", "true");
-    return this.request<T>(`/api/crm/account-workspace?${query.toString()}`, accountId);
+    return this.request<T>(`/api/crm/account-workspace?${query.toString()}`);
+  }
+
+  postLegacyAction<T = unknown>(payload: unknown): Promise<T> {
+    const accountId = getLegacySelectedAccountId();
+    if (!accountId) throw new Error("Brak wybranego konta CRM dla tej operacji.");
+    return this.request<T>("/portal/actions", {
+      method: "POST",
+      headers: { "X-ServiceApp-Account-Id": accountId },
+      body: JSON.stringify(payload),
+    });
   }
 
   async logout(): Promise<void> {
     try {
-      await this.request<void>("/api/auth/logout", undefined, { method: "POST" });
+      await this.request<void>("/api/auth/logout", { method: "POST" });
     } finally {
       try {
         window.sessionStorage.removeItem(AUTH_HINT_KEY);
