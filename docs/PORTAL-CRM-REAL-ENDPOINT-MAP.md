@@ -43,9 +43,22 @@ The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader C
 
 The old Portal navigation contains additional product areas, including document/file management and signatures, calendar and videoconferences, chat, security/guest access, AI Receptionist, and service orders. The inspected CRM workspace does not return corresponding collections, and the inspected helper does not establish real write/read API contracts for those areas. The recovered demo frontend's generic records and local-only controls are not evidence of live CRM integration and must not be used as a substitute.
 
-The dedicated `ServiceApp-Backend-Web-Admin-Console` repository currently contains a minimal API shell with health endpoints and billing catalog/quote routes; its `Program.cs` does not register CRM, membership, document, chat, security, receptionist, or service-order endpoints. It therefore cannot currently serve as a verified replacement contract for those modules.
+The dedicated `ServiceApp-Backend-Web-Admin-Console` repository now contains a separate .NET 10 API foundation with Cognito access-token validation, a trusted Cognito-subject-to-CRM-Contact identity-link resolver, a Dynamics CRM manager/board membership query, protected membership/context endpoints, fail-closed readiness checks, and a reservation API for Pool, Gym and all eight additional reservation modules. The reservation API includes module settings, resources, calendar/availability reads, availability blocks, reservation create/reschedule/approve/reject/cancel/complete, transaction-safe capacity checks and audit events. These APIs are on a Draft PR branch and are not deployed or applied to production.
 
-A separate open draft in that backend repository (`feature/portal-expiring-documents-reminders`, PR #4) now contains pure document-reminder and manager-notification policy classes plus a PostgreSQL migration foundation. These are not API endpoints or live integrations: the branch's `Program.cs` remains the same shell, and its migration, scheduler, CRM/SharePoint data adapter, authenticated tenant resolver, email/SMS delivery and UI wiring remain outstanding. The manager notification / To do policy is likewise not connected to persisted events.
+The reservation routes are currently:
+- `GET /api/v1/tenants/{tenantId}/reservation-modules`
+- `PUT /api/v1/tenants/{tenantId}/reservation-modules/{moduleKey}/settings`
+- `GET/POST /api/v1/tenants/{tenantId}/reservation-modules/{moduleKey}/resources`
+- `PATCH /api/v1/tenants/{tenantId}/reservation-modules/{moduleKey}/resources/{resourceId}`
+- `GET /api/v1/tenants/{tenantId}/reservation-modules/{moduleKey}/availability`
+- `POST/DELETE /api/v1/tenants/{tenantId}/reservation-modules/{moduleKey}/availability-blocks`
+- `GET/POST /api/v1/tenants/{tenantId}/reservations`
+- `PATCH /api/v1/tenants/{tenantId}/reservations/{reservationId}`
+- `POST /api/v1/tenants/{tenantId}/reservations/{reservationId}/{approve|reject|cancel|complete}`
+
+This does not yet replace the legacy Portal API. The active Premium Blue frontend still uses the existing same-origin cookie session and currently exposes the verified legacy workspace routes above. The new API requires a Cognito bearer token; no trusted session exchange exists between the legacy login and Cognito. The reservation migration is unapplied, no production identity links or runtime database grants exist, and no live CRM/database smoke test or UI wiring has been completed.
+
+The document-reminder and manager-notification work remains a policy/schema foundation, not a live workflow: SharePoint/Dynamics document adapters, persistence/repository endpoints, scheduler/worker, email/SMS delivery and UI wiring remain outstanding. The manager notification / To do policy is likewise not connected to persisted events.
 
 ## Security and release constraints
 
