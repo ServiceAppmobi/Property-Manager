@@ -48,6 +48,7 @@ export default function LegacyPortalShell() {
   const [success,setSuccess]=useState<string|null>(null);
   const [title,setTitle]=useState(""); const [body,setBody]=useState("");
   const [phone,setPhone]=useState(""); const [email,setEmail]=useState(""); const [role,setRole]=useState("Mieszkaniec");
+  const [contactBuildingId,setContactBuildingId]=useState(""); const [contactUnitId,setContactUnitId]=useState(""); const [contactNotes,setContactNotes]=useState("");
   const [amenity,setAmenity]=useState("Pool"); const [slot,setSlot]=useState(""); const [resident,setResident]=useState("");
   const [settingsPlan,setSettingsPlan]=useState(""); const [settingsCurrency,setSettingsCurrency]=useState("");
   const [enabledModules,setEnabledModules]=useState<string[]>([]);
@@ -124,12 +125,21 @@ export default function LegacyPortalShell() {
       else if(module==="announcement")payload={title:title.trim(),body:body.trim()};
       else if(module==="voting")payload={title:title.trim(),question:body.trim()||title.trim()};
       else if(module==="booking")payload={amenity,slot:slot.trim(),resident:resident.trim()||"Mieszkaniec",status:"Confirmed"};
-      else payload={name:title.trim(),phone:phone.trim(),email:email.trim(),role};
+      else {
+        const unitRows=list(workspace?.units).length?list(workspace?.units):list(workspace?.apartments);
+        const unit=unitRows.find(x=>String(x.id??x.new_lokalid??x.new_unitid??"")===contactUnitId);
+        const unitKind=String(unit?.kind??"");
+        const unitName=String(unit?.unit??unit?.name??unit?.new_name??"");
+        payload={name:title.trim(),phone:phone.trim(),email:email.trim(),role,
+          buildingId:contactBuildingId||undefined,
+          lokalId:unitKind==="Mieszkanie"?(contactUnitId||undefined):undefined,
+          notes:[unitName,contactNotes.trim()].filter(x=>x&&x!=="—").join(" · ")||undefined};
+      }
       if(module!=="booking"&&!title.trim())throw new Error("Uzupełnij wymagany tytuł lub nazwę.");
       if(module==="contact"&&(!phone.trim()||!email.trim()))throw new Error("Dla kontaktu CRM wymagane są telefon i e-mail.");
       if(module==="booking"&&!slot.trim())throw new Error("Podaj termin rezerwacji.");
       await api.postCrmModule(module,payload,accountId);
-      setTitle("");setBody("");setPhone("");setEmail("");setSlot("");setResident("");
+      setTitle("");setBody("");setPhone("");setEmail("");setSlot("");setResident("");setContactBuildingId("");setContactUnitId("");setContactNotes("");
       setSuccess("Serwer CRM potwierdził przyjęcie zapisu. Odświeżam dane…");
       if(selectedId===accountId)await loadWorkspace(accountId,true);
     }catch(e){
@@ -168,7 +178,7 @@ export default function LegacyPortalShell() {
         {active==="finance"&&<RecordTable items={records} columns={[{label:"Wpłata",keys:["new_name","name"]},{label:"Kwota",keys:["new_kwotawplaty","amount"]},{label:"Data",keys:["new_datauregulowania","createdon"]},{label:"Status",keys:["statuscode","statecode"]}]}/>}
         {active==="advances"&&<RecordTable items={records} columns={[{label:"Zaliczka",keys:["new_name","name"]},{label:"Kwota",keys:["new_kwota","amount"]},{label:"Data",keys:["createdon","new_data"]},{label:"Status",keys:["statuscode","statecode"]}]}/>}
         {["contacts","cases","announcements","votings","bookings"].includes(active)&&<div className="mt-6 border-t pt-4"><h3 className="font-semibold mb-3">Dodaj rekord w Dynamics CRM</h3>
-          {active==="bookings"?<div className="grid md:grid-cols-3 gap-2"><select className="input" value={amenity} onChange={e=>setAmenity(e.target.value)}><option value="Pool">Pool</option><option value="Gym">Gym</option></select><input className="input" value={slot} onChange={e=>setSlot(e.target.value)} placeholder="Termin rezerwacji"/><input className="input" value={resident} onChange={e=>setResident(e.target.value)} placeholder="Mieszkaniec / lokal"/></div>:<div className="grid md:grid-cols-2 gap-2"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder={active==="contacts"?"Imię i nazwisko":"Tytuł"}/>{active!=="contacts"&&<textarea className="input" value={body} onChange={e=>setBody(e.target.value)} placeholder={active==="cases"?"Opis":active==="announcements"?"Treść ogłoszenia":"Pytanie"}/>}{active==="contacts"&&<><input className="input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Telefon"/><input className="input" value={email} onChange={e=>setEmail(e.target.value)} placeholder="E-mail"/><select className="input" value={role} onChange={e=>setRole(e.target.value)}><option>Mieszkaniec</option><option>Właściciel</option><option>Zarządca</option><option>Dostawca</option></select></>}</div>}
+          {active==="bookings"?<div className="grid md:grid-cols-3 gap-2"><select className="input" value={amenity} onChange={e=>setAmenity(e.target.value)}><option value="Pool">Pool</option><option value="Gym">Gym</option></select><input className="input" value={slot} onChange={e=>setSlot(e.target.value)} placeholder="Termin rezerwacji"/><input className="input" value={resident} onChange={e=>setResident(e.target.value)} placeholder="Mieszkaniec / lokal"/></div>:<div className="grid md:grid-cols-2 gap-2"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder={active==="contacts"?"Imię i nazwisko":"Tytuł"}/>{active!=="contacts"&&<textarea className="input" value={body} onChange={e=>setBody(e.target.value)} placeholder={active==="cases"?"Opis":active==="announcements"?"Treść ogłoszenia":"Pytanie"}/>}{active==="contacts"&&<><input className="input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Telefon"/><input className="input" value={email} onChange={e=>setEmail(e.target.value)} placeholder="E-mail"/><select className="input" value={role} onChange={e=>setRole(e.target.value)}><option>Mieszkaniec</option><option>Właściciel</option><option>Zarządca</option><option>Dostawca</option></select><select className="input" value={contactBuildingId} onChange={e=>setContactBuildingId(e.target.value)}><option value="">Budynek (opcjonalnie)</option>{list(workspace?.buildings).map((b,i)=>{const id=String(b.id??b.new_budynekid??b.new_buildingid??"");return <option key={id||i} value={id}>{String(b.name??b.new_name??b.new_numerbudynku??"Budynek")}</option>;})}</select><select className="input" value={contactUnitId} onChange={e=>setContactUnitId(e.target.value)}><option value="">Lokal / piwnica / garaż / parking (opcjonalnie)</option>{(list(workspace?.units).length?list(workspace?.units):list(workspace?.apartments)).map((u,i)=>{const id=String(u.id??u.new_lokalid??u.new_unitid??"");return <option key={id||i} value={id}>{String(u.unit??u.name??u.new_name??"Lokal")} · {String(u.kind??"")}</option>;})}</select><textarea className="input" value={contactNotes} onChange={e=>setContactNotes(e.target.value)} placeholder="Notatki (opcjonalnie)"/></></>}</div>}
           <button disabled={saving} onClick={()=>void submitModule(active==="contacts"?"contact":active==="cases"?"case":active==="announcements"?"announcement":active==="votings"?"voting":"booking")} className="mt-3 rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Zapisz w CRM</button>
         </div>}
       </div>}
