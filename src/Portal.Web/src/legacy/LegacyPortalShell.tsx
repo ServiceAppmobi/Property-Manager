@@ -1,198 +1,176 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  getLegacySelectedAccountId,
-  hasLegacyPortalSessionHint,
-  LegacyPortalApiClient,
-  LegacyPortalApiError,
-  setLegacySelectedAccountId,
-  type LegacyCrmAccount,
+  getLegacySelectedAccountId, hasLegacyPortalSessionHint, LegacyPortalApiClient,
+  LegacyPortalApiError, setLegacySelectedAccountId, type LegacyCrmAccount,
 } from "../api/legacyPortalApi";
 
+type RecordRow = Record<string, unknown>;
 type Workspace = {
-  account?: Record<string, unknown>;
-  buildings?: unknown[];
-  units?: unknown[];
-  apartments?: unknown[];
-  contacts?: unknown[];
-  cases?: unknown[];
-  announcements?: unknown[];
-  votings?: unknown[];
-  bookings?: unknown[];
-  payments?: unknown[];
-  advances?: unknown[];
-  settings?: Record<string, unknown> | unknown[];
-  parkings?: unknown[];
-  garages?: unknown[];
-  basements?: unknown[];
+  account?: RecordRow; buildings?: RecordRow[]; units?: RecordRow[]; apartments?: RecordRow[];
+  basements?: RecordRow[]; garages?: RecordRow[]; parkings?: RecordRow[]; contacts?: RecordRow[];
+  cases?: RecordRow[]; announcements?: RecordRow[]; votings?: RecordRow[]; bookings?: RecordRow[];
+  payments?: RecordRow[]; advances?: RecordRow[]; settings?: RecordRow | RecordRow[];
 };
-type ModuleKey = "overview" | "contacts" | "cases" | "announcements" | "votings" | "bookings" | "finance" | "settings";
-const MODULES: { key: ModuleKey; label: string; field?: keyof Workspace }[] = [
-  { key: "overview", label: "Przegląd" },
-  { key: "contacts", label: "Kontakty", field: "contacts" },
-  { key: "cases", label: "Zgłoszenia", field: "cases" },
-  { key: "announcements", label: "Ogłoszenia", field: "announcements" },
-  { key: "votings", label: "Głosowania", field: "votings" },
-  { key: "bookings", label: "Basen / siłownia", field: "bookings" },
-  { key: "finance", label: "Finanse", field: "payments" },
-  { key: "settings", label: "Ustawienia konta", field: "settings" },
+type ModuleKey = "overview" | "buildings" | "units" | "contacts" | "cases" | "announcements" | "votings" | "bookings" | "finance" | "advances" | "settings";
+const MODULES: {key:ModuleKey;label:string;field?:keyof Workspace}[] = [
+  {key:"overview",label:"Przegląd"}, {key:"buildings",label:"Budynki",field:"buildings"},
+  {key:"units",label:"Lokale",field:"apartments"}, {key:"contacts",label:"Kontakty",field:"contacts"},
+  {key:"cases",label:"Zgłoszenia",field:"cases"}, {key:"announcements",label:"Ogłoszenia",field:"announcements"},
+  {key:"votings",label:"Głosowania",field:"votings"}, {key:"bookings",label:"Basen / siłownia",field:"bookings"},
+  {key:"finance",label:"Finanse",field:"payments"}, {key:"advances",label:"Zaliczki",field:"advances"},
+  {key:"settings",label:"Ustawienia CRM",field:"settings"},
 ];
+const ENABLED_MODULES = ["Information","Settings","Apartments","Contacts","Announcements","Cause Management","Finances","Pool","Gym","Chat","Voting","Security","Recepcjonistka AI","Order Service","Podpisy / Dokumenty","Wideokonferencje"];
 const api = new LegacyPortalApiClient();
-const rows = (value: unknown): Record<string, unknown>[] =>
-  Array.isArray(value) ? value.filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : [];
-const display = (value: unknown): string => {
-  if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
-};
+const list = (v:unknown):RecordRow[] => Array.isArray(v) ? v.filter((x):x is RecordRow=>!!x&&typeof x==="object") : [];
+const str = (v:unknown) => v===null||v===undefined||v==="" ? "—" : typeof v==="object" ? JSON.stringify(v) : String(v);
+const field = (r:RecordRow, ...keys:string[]) => { for(const k of keys) if(r[k]!==undefined&&r[k]!==null&&r[k]!=="") return r[k]; return "—"; };
+const fmtDate = (v:unknown) => { if(!v)return "—"; const d=new Date(String(v)); return Number.isNaN(d.getTime())?String(v):d.toLocaleString(); };
+function parseSettings(value:Workspace["settings"]):RecordRow {
+  const raw=Array.isArray(value)?(value[0]??{}):(value??{});
+  const result={...raw};
+  if(typeof result.settingsJson==="string"){try{Object.assign(result,JSON.parse(result.settingsJson));}catch{/* preserve raw CRM data */}}
+  return result;
+}
+function RecordTable({items,columns}:{items:RecordRow[];columns:{label:string;keys:string[]}[]}) {
+  if(!items.length)return <p className="text-sm text-slate-500 py-5">Brak rekordów zwróconych przez Dynamics CRM.</p>;
+  return <div className="overflow-x-auto mt-3"><table className="w-full text-sm text-left"><thead><tr className="bg-slate-50 text-slate-600">{columns.map(c=><th key={c.label} className="p-3 font-semibold">{c.label}</th>)}</tr></thead><tbody>{items.map((r,i)=><tr key={String(field(r,"id","contactid","incidentid","accountid","new_amenitybookingid","new_glosowanieid")??i)} className="border-t border-slate-100">{columns.map(c=><td key={c.label} className="p-3 align-top text-slate-700">{str(field(r,...c.keys))}</td>)}</tr>)}</tbody></table></div>;
+}
 
 export default function LegacyPortalShell() {
-  const [sessionHint] = useState(hasLegacyPortalSessionHint);
-  const [accounts, setAccounts] = useState<LegacyCrmAccount[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(getLegacySelectedAccountId());
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [active, setActive] = useState<ModuleKey>("overview");
-  const [loadingAccounts, setLoadingAccounts] = useState(true);
-  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState("Mieszkaniec");
-  const [bookingAmenity, setBookingAmenity] = useState("Pool");
-  const [bookingSlot, setBookingSlot] = useState("");
-  const [bookingResident, setBookingResident] = useState("");
+  const [sessionHint]=useState(hasLegacyPortalSessionHint);
+  const [accounts,setAccounts]=useState<LegacyCrmAccount[]>([]);
+  const [selectedId,setSelectedId]=useState<string|null>(getLegacySelectedAccountId());
+  const [workspace,setWorkspace]=useState<Workspace|null>(null);
+  const [active,setActive]=useState<ModuleKey>("overview");
+  const [loadingAccounts,setLoadingAccounts]=useState(true);
+  const [loadingWorkspace,setLoadingWorkspace]=useState(false);
+  const [error,setError]=useState<string|null>(null);
+  const [success,setSuccess]=useState<string|null>(null);
+  const [title,setTitle]=useState(""); const [body,setBody]=useState("");
+  const [phone,setPhone]=useState(""); const [email,setEmail]=useState(""); const [role,setRole]=useState("Mieszkaniec");
+  const [amenity,setAmenity]=useState("Pool"); const [slot,setSlot]=useState(""); const [resident,setResident]=useState("");
+  const [settingsPlan,setSettingsPlan]=useState("PRO"); const [settingsCurrency,setSettingsCurrency]=useState("BRL");
+  const [enabledModules,setEnabledModules]=useState<string[]>(ENABLED_MODULES);
+  const [saving,setSaving]=useState(false);
+  const requestNo=useRef(0);
+  const selected=useMemo(()=>accounts.find(a=>a.id===selectedId)??null,[accounts,selectedId]);
+  const activeModule=MODULES.find(m=>m.key===active)!;
+  const records=activeModule.field?list(workspace?.[activeModule.field]):[];
+  const counts=(k:keyof Workspace)=>list(workspace?.[k]).length;
 
-  const selected = useMemo(() => accounts.find((a) => a.id === selectedId) ?? null, [accounts, selectedId]);
+  const expireSession=useCallback(()=>{
+    try{window.sessionStorage.removeItem("serviceapp_auth");}catch{/* blocked storage */}
+    window.location.replace("/?login=1");
+  },[]);
+  const loadWorkspace=useCallback(async(accountId:string,refresh=false)=>{
+    const seq=++requestNo.current;
+    setLoadingWorkspace(true);setError(null);setSuccess(null);setWorkspace(null);
+    try{
+      const data=await api.getAccountWorkspace<Workspace>(accountId,refresh);
+      if(seq===requestNo.current){setWorkspace(data??{});const s=parseSettings(data?.settings);setSettingsPlan(String(s.plan??"PRO"));setSettingsCurrency(String(s.currency??"BRL"));setEnabledModules(Array.isArray(s.enabledModules)?s.enabledModules.map(String):ENABLED_MODULES);}
+    }catch(e){
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      if(seq===requestNo.current)setError(e instanceof Error?e.message:"Nie udało się pobrać workspace CRM.");
+    }finally{if(seq===requestNo.current)setLoadingWorkspace(false);}
+  },[expireSession]);
 
-  const loadWorkspace = useCallback(async (accountId: string, refresh = false) => {
-    setLoadingWorkspace(true);
-    setError(null);
-    setSuccess(null);
-    setWorkspace(null);
-    try {
-      const data = await api.getAccountWorkspace<Workspace>(accountId, refresh);
-      setWorkspace(data ?? {});
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Nie udało się pobrać danych wspólnoty.");
-    } finally {
-      setLoadingWorkspace(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!sessionHint) {
-      setLoadingAccounts(false);
-      return;
-    }
-    let alive = true;
-    api.listMyAccounts().then((items) => {
-      if (!alive) return;
+  useEffect(()=>{
+    if(!sessionHint){setLoadingAccounts(false);return;}
+    let alive=true;
+    api.listMyAccounts().then(items=>{
+      if(!alive)return;
       setAccounts(items);
-      const stored = getLegacySelectedAccountId();
-      const nextId = items.some((x) => x.id === stored) ? stored : (items[0]?.id ?? null);
-      if (nextId) {
-        setLegacySelectedAccountId(nextId);
-        setSelectedId(nextId);
-      } else {
-        setSelectedId(null);
-      }
-    }).catch((e) => {
-      if (alive) setError(e instanceof Error ? e.message : "Nie udało się pobrać przypisanych kont CRM.");
-    }).finally(() => { if (alive) setLoadingAccounts(false); });
-    return () => { alive = false; };
-  }, [sessionHint]);
+      const stored=getLegacySelectedAccountId();
+      const id=items.some(a=>a.id===stored)?stored:(items[0]?.id??null);
+      if(id){setLegacySelectedAccountId(id);setSelectedId(id);}else{setSelectedId(null);}
+    }).catch(e=>{
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      if(alive)setError(e instanceof Error?e.message:"Nie udało się pobrać przypisanych kont CRM.");
+    }).finally(()=>{if(alive)setLoadingAccounts(false);});
+    return()=>{alive=false;};
+  },[sessionHint,expireSession]);
+  useEffect(()=>{if(selectedId)void loadWorkspace(selectedId);else setWorkspace(null);},[selectedId,loadWorkspace]);
 
-  useEffect(() => {
-    if (selectedId) void loadWorkspace(selectedId);
-    else setWorkspace(null);
-  }, [selectedId, loadWorkspace]);
-
-  async function submitModule(module: "contact" | "case" | "announcement" | "booking" | "voting") {
-    if (!selectedId) return;
-    setError(null); setSuccess(null);
-    try {
-      let payload: Record<string, unknown>;
-      if (module === "case") payload = { title: title.trim(), description: body.trim() };
-      else if (module === "announcement") payload = { title: title.trim(), body: body.trim() };
-      else if (module === "voting") payload = { title: title.trim(), question: body.trim() || title.trim() };
-      else if (module === "booking") payload = { amenity: bookingAmenity, slot: bookingSlot.trim(), resident: bookingResident.trim() || "Mieszkaniec", status: "Confirmed" };
-      else payload = { name: title.trim(), phone: phone.trim(), email: email.trim(), role };
-      if (!title.trim() && module !== "booking") throw new Error("Uzupełnij wymagane pole.");
-      if (module === "booking" && !bookingSlot.trim()) throw new Error("Podaj termin rezerwacji.");
-      await api.postCrmModule(module, payload);
-      setTitle(""); setBody(""); setPhone(""); setEmail(""); setBookingSlot(""); setBookingResident("");
-      setSuccess("Żądanie przyjęte przez endpoint CRM. Odświeżam dane konta…");
-      await loadWorkspace(selectedId, true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Operacja CRM nie powiodła się.");
+  async function submitModule(module:"contact"|"case"|"announcement"|"booking"|"voting"){
+    if(!selectedId)return;const accountId=selectedId;setError(null);setSuccess(null);
+    try{
+      let payload:RecordRow;
+      if(module==="case")payload={title:title.trim(),description:body.trim()};
+      else if(module==="announcement")payload={title:title.trim(),body:body.trim()};
+      else if(module==="voting")payload={title:title.trim(),question:body.trim()||title.trim()};
+      else if(module==="booking")payload={amenity,slot:slot.trim(),resident:resident.trim()||"Mieszkaniec",status:"Confirmed"};
+      else payload={name:title.trim(),phone:phone.trim(),email:email.trim(),role};
+      if(module!=="booking"&&!title.trim())throw new Error("Uzupełnij wymagany tytuł lub nazwę.");
+      if(module==="contact"&&(!phone.trim()||!email.trim()))throw new Error("Dla kontaktu CRM wymagane są telefon i e-mail.");
+      if(module==="booking"&&!slot.trim())throw new Error("Podaj termin rezerwacji.");
+      await api.postCrmModule(module,payload,accountId);
+      setTitle("");setBody("");setPhone("");setEmail("");setSlot("");setResident("");
+      setSuccess("Serwer CRM potwierdził przyjęcie zapisu. Odświeżam dane…");
+      if(selectedId===accountId)await loadWorkspace(accountId,true);
+    }catch(e){
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      setError(e instanceof Error?e.message:"Operacja CRM nie powiodła się.");
     }
   }
 
-  async function logout() {
-    try { await api.logout(); } catch { /* redirect still clears the client hint */ }
-    window.location.assign("/");
+  async function saveSettings(){
+    if(!selectedId)return;setSaving(true);setError(null);setSuccess(null);
+    try{
+      const accountId=selectedId;const account=workspace?.account??{};
+      const result=await api.postCrmModule<{ok?:boolean}>("settings",{
+        accountName:String(account.name??selected?.name??""),
+        phone:String(account.telephone1??selected?.phone??""),
+        email:String(account.emailaddress1??selected?.email??""),
+        plan:settingsPlan,currency:settingsCurrency,
+        settingsJson:JSON.stringify({enabledModules,plan:settingsPlan,currency:settingsCurrency,updatedAt:new Date().toISOString()}),
+      },accountId);
+      if(result&&result.ok===false)throw new Error("CRM nie potwierdził zapisu ustawień.");
+      setSuccess("Ustawienia wysłane do Dynamics CRM. Weryfikuję zapis przez ponowne pobranie danych.");
+      await loadWorkspace(accountId,true);
+    }catch(e){
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      setError(e instanceof Error?e.message:"Nie udało się zapisać ustawień CRM.");
+    }finally{setSaving(false);}
   }
+  async function logout(){try{await api.logout();}catch{/* continue navigation */}window.location.assign("/");}
 
-  if (!sessionHint) return (
-    <main className="portal-shell min-h-screen flex items-center justify-center p-4">
-      <section className="portal-frame w-full max-w-xl bg-white rounded-2xl border p-8">
-        <div className="portal-brandbar"><b className="portal-brand-name">ServiceApp</b><span className="portal-security-chip">Dostęp chroniony</span></div>
-        <h1 className="text-2xl font-bold mt-8">Portal Zarządcy</h1>
-        <p className="text-sm text-slate-600 mt-3">Zaloguj się przez dotychczasowy ekran logowania ServiceApp. Portal użyje istniejącej sesji serwerowej i przypisanych kont CRM.</p>
-        <a className="inline-block mt-6 rounded-xl bg-blue-700 text-white px-5 py-3 font-semibold" href="/?login=1">Przejdź do logowania</a>
-      </section>
-    </main>
-  );
+  if(!sessionHint)return <main className="portal-shell min-h-screen flex items-center justify-center p-4"><section className="portal-frame w-full max-w-xl bg-white rounded-2xl border p-8"><div className="portal-brandbar"><b className="portal-brand-name">ServiceApp</b><span className="portal-security-chip">Dostęp chroniony</span></div><h1 className="text-2xl font-bold mt-8">Portal Zarządcy</h1><p className="text-sm text-slate-600 mt-3">Zaloguj się przez dotychczasowy ekran ServiceApp. Dostęp do kont i danych jest weryfikowany przez serwer.</p><a className="inline-block mt-6 rounded-xl bg-blue-700 text-white px-5 py-3 font-semibold" href="/?login=1">Przejdź do logowania</a></section></main>;
 
-  const activeModule = MODULES.find((m) => m.key === active)!;
-  const records = activeModule.field ? rows(workspace?.[activeModule.field]) : [];
-  const count = (field: keyof Workspace) => rows(workspace?.[field]).length;
-
-  return (
-    <main className="portal-shell min-h-screen p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto">
-        <header className="portal-brandbar mb-6">
-          <div className="portal-brand-lockup"><span className="portal-brand-mark">SA</span><span><b className="portal-brand-name">ServiceApp</b><small className="portal-brand-caption">PORTAL ZARZĄDCY</small></span></div>
-          <div className="flex items-center gap-3"><span className="portal-security-chip">Sesja serwerowa CRM</span><button onClick={logout} className="text-sm text-blue-800 underline">Wyloguj</button></div>
-        </header>
-        <section className="portal-frame bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
-          <div className="flex flex-col lg:flex-row gap-4 lg:items-end lg:justify-between">
-            <div><p className="portal-eyebrow">KONTEKST DYNAMICS CRM</p><h1 className="text-2xl font-bold text-slate-900 mt-1">Panel zarządzania wspólnotą</h1><p className="text-sm text-slate-600 mt-1">Lista kont i dane modułów są pobierane z istniejącego CRM.</p></div>
-            <label className="grid gap-1 text-sm font-semibold min-w-0 lg:min-w-[320px]">Aktywna wspólnota / konto CRM
-              <select className="input" value={selectedId ?? ""} disabled={loadingAccounts || !accounts.length} onChange={(e) => { const id=e.target.value; setLegacySelectedAccountId(id); setSelectedId(id); }}>
-                {!accounts.length && <option value="">Brak przypisanych kont</option>}
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </label>
-          </div>
-          {loadingAccounts && <p className="mt-5 text-sm text-slate-500">Pobieranie przypisanych kont CRM…</p>}
-          {error && <div role="alert" className="mt-4 rounded-lg bg-red-50 text-red-800 border border-red-200 p-3 text-sm">{error}</div>}
-          {success && <div role="status" className="mt-4 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 p-3 text-sm">{success}</div>}
-          {selected && <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mt-5">
-            {[["Budynki",count("buildings")],["Lokale",count("units")],["Kontakty",count("contacts")],["Zgłoszenia",count("cases")],["Ogłoszenia",count("announcements")],["Głosowania",count("votings")],["Rezerwacje",count("bookings")]].map(([label,value]) => <div key={String(label)} className="rounded-xl bg-blue-50 border border-blue-100 p-3"><p className="text-xs text-blue-800">{label}</p><p className="text-xl font-bold text-slate-900">{value}</p></div>)}
-          </div>}
-          <nav className="flex flex-wrap gap-2 mt-6 border-b pb-3">{MODULES.map((m) => <button key={m.key} onClick={() => setActive(m.key)} className={`rounded-lg px-3 py-2 text-sm font-semibold ${active===m.key?"bg-blue-800 text-white":"bg-slate-100 text-slate-700"}`}>{m.label}</button>)}</nav>
-          {loadingWorkspace && <p className="py-8 text-sm text-slate-500">Ładowanie danych wybranego konta…</p>}
-          {!loadingWorkspace && workspace && active === "overview" && <div className="grid md:grid-cols-2 gap-3 mt-5">
-            {["account","settings"].map((key) => <div key={key} className="rounded-xl border p-4"><h2 className="font-bold mb-2">{key==="account"?"Dane konta CRM":"Ustawienia CRM"}</h2><pre className="text-xs text-slate-600 whitespace-pre-wrap break-words">{JSON.stringify(workspace[key as keyof Workspace] ?? {},null,2)}</pre></div>)}
-            <div className="rounded-xl border p-4 md:col-span-2"><h2 className="font-bold mb-2">Zakres danych pobranych z CRM</h2><p className="text-sm text-slate-600">Budynki: {count("buildings")} · Lokale: {count("units")} · Miejsca parkingowe: {count("parkings")} · Garaże: {count("garages")} · Piwnice: {count("basements")} · Zaliczki: {count("advances")}</p></div>
-          </div>}
-          {!loadingWorkspace && workspace && active !== "overview" && <div className="mt-5">
-            <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{activeModule.label} · {records.length}</h2><button onClick={() => selectedId && loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież z CRM</button></div>
-            {records.length ? <div className="grid md:grid-cols-2 gap-3 mt-3">{records.slice(0,40).map((record,index) => <article key={String(record.id ?? record.contactid ?? record.incidentid ?? record.new_amenitybookingid ?? index)} className="rounded-xl border p-3"><pre className="text-xs text-slate-700 whitespace-pre-wrap break-words">{JSON.stringify(record,null,2)}</pre></article>)}</div> : <p className="text-sm text-slate-500 mt-3">CRM nie zwrócił rekordów dla tego modułu.</p>}
-            {["contacts","cases","announcements","votings","bookings"].includes(active) && <div className="mt-6 border-t pt-4">
-              <h3 className="font-semibold mb-3">Dodaj rekord przez rzeczywisty endpoint CRM</h3>
-              {active === "bookings" ? <div className="grid md:grid-cols-3 gap-2"><select className="input" value={bookingAmenity} onChange={e=>setBookingAmenity(e.target.value)}><option>Pool</option><option>Gym</option></select><input className="input" value={bookingSlot} onChange={e=>setBookingSlot(e.target.value)} placeholder="Termin rezerwacji"/><input className="input" value={bookingResident} onChange={e=>setBookingResident(e.target.value)} placeholder="Mieszkaniec"/></div> : <div className="grid md:grid-cols-2 gap-2"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder={active==="contacts"?"Imię i nazwisko": "Tytuł"}/>{active!=="contacts" && <textarea className="input" value={body} onChange={e=>setBody(e.target.value)} placeholder={active==="cases"?"Opis":active==="announcements"?"Treść ogłoszenia":"Pytanie"} />}{active==="contacts" && <><input className="input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Telefon"/><input className="input" value={email} onChange={e=>setEmail(e.target.value)} placeholder="E-mail"/><select className="input" value={role} onChange={e=>setRole(e.target.value)}><option>Mieszkaniec</option><option>Właściciel</option><option>Zarządca</option><option>Dostawca</option></select></>}</div>}
-              <button onClick={()=>void submitModule(active==="contacts"?"contact":active==="cases"?"case":active==="announcements"?"announcement":active==="votings"?"voting":"booking")} className="mt-3 rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold">Zapisz w CRM</button>
-              <p className="text-xs text-slate-500 mt-2">Zapis jest potwierdzany wyłącznie odpowiedzią HTTP endpointu. Odświeżenie listy następuje po powodzeniu.</p>
-            </div>}
-          </div>}
-          {!loadingWorkspace && !workspace && selected && <p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
-          {!selected && !loadingAccounts && <p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
-        </section>
-      </div>
-    </main>
-  );
+  return <main className="portal-shell min-h-screen p-4 sm:p-6"><div className="max-w-7xl mx-auto">
+    <header className="portal-brandbar mb-6"><div className="portal-brand-lockup"><span className="portal-brand-mark">SA</span><span><b className="portal-brand-name">ServiceApp</b><small className="portal-brand-caption">PORTAL ZARZĄDCY</small></span></div><div className="flex items-center gap-3"><span className="portal-security-chip">Dynamics CRM · sesja serwerowa</span><button onClick={logout} className="text-sm text-blue-800 underline">Wyloguj</button></div></header>
+    <section className="portal-frame bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
+      <div className="flex flex-col lg:flex-row gap-4 lg:items-end lg:justify-between"><div><p className="portal-eyebrow">KONTEKST DYNAMICS CRM</p><h1 className="text-2xl font-bold text-slate-900 mt-1">Panel zarządzania wspólnotą</h1><p className="text-sm text-slate-600 mt-1">Dane i operacje są powiązane z wybranym kontem CRM.</p></div><label className="grid gap-1 text-sm font-semibold min-w-0 lg:min-w-[320px]">Aktywna wspólnota / konto CRM<select className="input" value={selectedId??""} disabled={loadingAccounts||!accounts.length} onChange={e=>{const id=e.target.value;setLegacySelectedAccountId(id);setSelectedId(id);}}>{!accounts.length&&<option value="">Brak przypisanych kont</option>}{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label></div>
+      {loadingAccounts&&<p className="mt-5 text-sm text-slate-500">Pobieranie przypisanych kont CRM…</p>}
+      {error&&<div role="alert" className="mt-4 rounded-lg bg-red-50 text-red-800 border border-red-200 p-3 text-sm">{error}</div>}
+      {success&&<div role="status" className="mt-4 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 p-3 text-sm">{success}</div>}
+      {selected&&<div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 mt-5">{[["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Zgłoszenia",counts("cases")],["Ogłoszenia",counts("announcements")],["Głosowania",counts("votings")],["Rezerwacje",counts("bookings")],["Wpłaty",counts("payments")]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-blue-50 border border-blue-100 p-3"><p className="text-xs text-blue-800">{label}</p><p className="text-xl font-bold text-slate-900">{value}</p></div>)}</div>}
+      <nav className="flex flex-wrap gap-2 mt-6 border-b pb-3">{MODULES.map(m=><button key={m.key} onClick={()=>setActive(m.key)} className={`rounded-lg px-3 py-2 text-sm font-semibold ${active===m.key?"bg-blue-800 text-white":"bg-slate-100 text-slate-700"}`}>{m.label}</button>)}</nav>
+      {loadingWorkspace&&<p className="py-8 text-sm text-slate-500">Ładowanie danych wybranego konta…</p>}
+      {!loadingWorkspace&&workspace&&active==="overview"&&<div className="mt-5 space-y-4">
+        <div className="rounded-xl border p-4"><h2 className="font-bold mb-3">Dane konta Dynamics CRM</h2><dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{[["Nazwa",field(workspace.account??{},"name")],["Telefon",field(workspace.account??{},"telephone1")],["E-mail",field(workspace.account??{},"emailaddress1")],["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Wpłaty",counts("payments")],["Zaliczki",counts("advances")],["Rezerwacje",counts("bookings")]].map(([k,v])=><div key={String(k)} className="bg-slate-50 rounded-lg p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl></div>
+        <div className="rounded-xl border p-4"><h2 className="font-bold mb-2">Pozostałe zasoby wspólnoty</h2><p className="text-sm text-slate-600">Piwnice: {counts("basements")} · Garaże: {counts("garages")} · Miejsca parkingowe: {counts("parkings")}</p></div>
+      </div>}
+      {!loadingWorkspace&&workspace&&active!=="overview"&&active!=="settings"&&<div className="mt-5">
+        <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{activeModule.label} · {records.length}</h2><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież z CRM</button></div>
+        {active==="buildings"&&<RecordTable items={records} columns={[{label:"Budynek",keys:["new_name","new_numerbudynku","name"]},{label:"Adres",keys:["address1_line1","new_adres","address"]},{label:"ID",keys:["new_buildingid","accountid","id"]}]}/>}
+        {active==="units"&&<RecordTable items={records} columns={[{label:"Lokal",keys:["new_name","new_numerlokalu","name"]},{label:"Budynek",keys:["new_building","_new_building_value"]},{label:"Status",keys:["statuscode","statecode"]},{label:"ID",keys:["new_apartmentid","new_unitid","id"]}]}/>}
+        {active==="contacts"&&<RecordTable items={records} columns={[{label:"Osoba",keys:["fullname","name"]},{label:"Telefon",keys:["mobilephone","telephone1","phone"]},{label:"E-mail",keys:["emailaddress1","email"]},{label:"Rola",keys:["jobtitle","role"]}]}/>}
+        {active==="cases"&&<RecordTable items={records} columns={[{label:"Zgłoszenie",keys:["title","ticketnumber"]},{label:"Opis",keys:["description"]},{label:"Status",keys:["statuscode","statecode"]},{label:"Utworzono",keys:["createdon"]}]}/>}
+        {active==="announcements"&&<RecordTable items={records} columns={[{label:"Tytuł",keys:["new_name","title"]},{label:"Treść",keys:["new_treogloszenia2","body"]},{label:"Data",keys:["createdon","modifiedon"]}]}/>}
+        {active==="votings"&&<RecordTable items={records} columns={[{label:"Głosowanie",keys:["new_name","title"]},{label:"Pytanie",keys:["new_pytanie","question"]},{label:"Za",keys:["new_glosyakceptujce"]},{label:"Przeciw",keys:["new_glosyodrzucajce"]},{label:"Status",keys:["statuscode","statecode"]}]}/>}
+        {active==="bookings"&&<RecordTable items={records} columns={[{label:"Obiekt",keys:["new_amenity","amenity"]},{label:"Termin",keys:["new_slot","slot"]},{label:"Mieszkaniec",keys:["new_resident","resident"]},{label:"Status",keys:["new_status","status"]}]}/>}
+        {active==="finance"&&<RecordTable items={records} columns={[{label:"Wpłata",keys:["new_name","name"]},{label:"Kwota",keys:["new_kwotawplaty","amount"]},{label:"Data",keys:["new_datauregulowania","createdon"]},{label:"Status",keys:["statuscode","statecode"]}]}/>}
+        {active==="advances"&&<RecordTable items={records} columns={[{label:"Zaliczka",keys:["new_name","name"]},{label:"Kwota",keys:["new_kwota","amount"]},{label:"Data",keys:["createdon","new_data"]},{label:"Status",keys:["statuscode","statecode"]}]}/>}
+        {["contacts","cases","announcements","votings","bookings"].includes(active)&&<div className="mt-6 border-t pt-4"><h3 className="font-semibold mb-3">Dodaj rekord w Dynamics CRM</h3>
+          {active==="bookings"?<div className="grid md:grid-cols-3 gap-2"><select className="input" value={amenity} onChange={e=>setAmenity(e.target.value)}><option value="Pool">Pool</option><option value="Gym">Gym</option></select><input className="input" value={slot} onChange={e=>setSlot(e.target.value)} placeholder="Termin rezerwacji"/><input className="input" value={resident} onChange={e=>setResident(e.target.value)} placeholder="Mieszkaniec / lokal"/></div>:<div className="grid md:grid-cols-2 gap-2"><input className="input" value={title} onChange={e=>setTitle(e.target.value)} placeholder={active==="contacts"?"Imię i nazwisko":"Tytuł"}/>{active!=="contacts"&&<textarea className="input" value={body} onChange={e=>setBody(e.target.value)} placeholder={active==="cases"?"Opis":active==="announcements"?"Treść ogłoszenia":"Pytanie"}/ >}{active==="contacts"&&<><input className="input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Telefon"/><input className="input" value={email} onChange={e=>setEmail(e.target.value)} placeholder="E-mail"/><select className="input" value={role} onChange={e=>setRole(e.target.value)}><option>Mieszkaniec</option><option>Właściciel</option><option>Zarządca</option><option>Dostawca</option></select></>}</div>}
+          <button disabled={saving} onClick={()=>void submitModule(active==="contacts"?"contact":active==="cases"?"case":active==="announcements"?"announcement":active==="votings"?"voting":"booking")} className="mt-3 rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Zapisz w CRM</button>
+        </div>}
+      </div>}
+      {!loadingWorkspace&&workspace&&active==="settings"&&<div className="mt-5 rounded-xl border p-4 space-y-4"><div><h2 className="text-lg font-bold">Ustawienia konta w Dynamics CRM</h2><p className="text-sm text-slate-500 mt-1">Zapis używa istniejącego endpointu CRM new_consolesettings.</p></div><div className="grid md:grid-cols-2 gap-3"><label className="text-sm font-medium">Pakiet<select className="input mt-1" value={settingsPlan} onChange={e=>setSettingsPlan(e.target.value)}><option>Basic</option><option>PRO</option><option>Enterprise</option></select></label><label className="text-sm font-medium">Waluta<select className="input mt-1" value={settingsCurrency} onChange={e=>setSettingsCurrency(e.target.value)}>{["BRL","EUR","USD","PLN"].map(x=><option key={x}>{x}</option>)}</select></label></div><div><h3 className="text-sm font-semibold mb-2">Dostępne moduły</h3><div className="flex flex-wrap gap-2">{ENABLED_MODULES.map(m=><label key={m} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"><input type="checkbox" checked={enabledModules.includes(m)} onChange={e=>setEnabledModules(prev=>e.target.checked?[...prev,m]:prev.filter(x=>x!==m))}/>{m}</label>)}</div></div><button disabled={saving} onClick={()=>void saveSettings()} className="rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">{saving?"Zapisywanie…":"Zapisz ustawienia w CRM"}</button></div>}
+      {!loadingWorkspace&&!workspace&&selected&&<p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
+      {!selected&&!loadingAccounts&&<p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
+      <div className="mt-6 flex justify-end"><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież wszystkie dane wspólnoty</button></div>
+    </section>
+  </div></main>;
 }
