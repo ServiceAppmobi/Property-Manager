@@ -125,7 +125,7 @@ export default function LegacyPortalShell() {
         plan:settingsPlan,currency:settingsCurrency,
         settingsJson:JSON.stringify({enabledModules,plan:settingsPlan,currency:settingsCurrency,updatedAt:new Date().toISOString()}),
       },accountId);
-      if(result&&result.ok===false)throw new Error("CRM nie potwierdził zapisu ustawień.");
+      if(!result||result.ok!==true)throw new Error("CRM nie potwierdził zapisu ustawień (oczekiwano odpowiedzi { ok: true }).");
       setSuccess("Ustawienia wysłane do Dynamics CRM. Weryfikuję zapis przez ponowne pobranie danych.");
       await loadWorkspace(accountId,true);
     }catch(e){
