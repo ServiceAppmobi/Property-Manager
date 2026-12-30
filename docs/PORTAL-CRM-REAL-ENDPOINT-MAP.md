@@ -35,7 +35,7 @@ The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader C
 - Writes only to the six observed CRM module endpoints above.
 - CRM settings save is considered successful only when the server returns `{ ok: true }`.
 - Authenticated CRM profile photo is displayed in the Premium Blue header through the existing same-origin `/api/crm/me/photo` route.
-- The new shell has a read-only `Cennik i wykorzystanie` view using the existing `/api/billing/catalog` and selected-account `/api/billing/usage` endpoints. It displays only server-returned rows; it does not use the legacy browser helper's hardcoded fallback prices, create checkout sessions, synchronize Stripe products, or record usage.
+- The new shell has a read-only `Cennik i wykorzystanie` view using the existing `/api/billing/catalog` and selected-account `/api/billing/usage` endpoints. It displays only server-returned rows; it does not use the legacy browser helper's hardcoded fallback prices, create checkout sessions, synchronize Stripe products, or record usage. It supports both the existing `plans` response and the new dedicated API's country-aware `prices` response (`countryCode`, `packageCode`, `currencyCode`, `unitAmountMinor`, `minimumAmountMinor`, `isAvailable`).
 - Package, currency and enabled-module settings no longer receive invented defaults in the new shell. If CRM does not return those values, the view reports them as unavailable and does not offer a write action.
 
 ## Not yet safely implementable from verified evidence
