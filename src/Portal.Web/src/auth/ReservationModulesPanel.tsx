@@ -57,11 +57,16 @@ export default function ReservationModulesPanel({ membership, identity }:{member
       await client.verifyTenantContext();
       const result=await client.listModules();
       setCatalog(result.modules);setConfigured(result.configured);
-      const [nextResources,nextCalendar]=await Promise.all([
-        client.listResources(moduleKey).catch(()=>[]),
-        client.getAvailability(moduleKey,from,new Date(from.getTime()+7*86400000)).catch(()=>null)
+      const [resourceResult,calendarResult]=await Promise.allSettled([
+        client.listResources(moduleKey),
+        client.getAvailability(moduleKey,from,new Date(from.getTime()+7*86400000))
       ]);
-      setResources(nextResources);setCalendar(nextCalendar);
+      setResources(resourceResult.status==="fulfilled"?resourceResult.value:[]);
+      setCalendar(calendarResult.status==="fulfilled"?calendarResult.value:null);
+      if(resourceResult.status==="rejected"||calendarResult.status==="rejected"){
+        const failure=resourceResult.status==="rejected"?resourceResult.reason:calendarResult.status==="rejected"?calendarResult.reason:null;
+        setError(failure instanceof ReservationApiError?failure.message:"Nie udało się pobrać zasobów lub kalendarza.");
+      }
     } catch(e) { setError(e instanceof ReservationApiError?e.message:"Nie udało się pobrać modułów rezerwacji."); }
     finally { setLoading(false); }
   },[client,moduleKey,from]);
