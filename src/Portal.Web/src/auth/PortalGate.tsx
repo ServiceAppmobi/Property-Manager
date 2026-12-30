@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { PortalApiClient, type BookingItem, type BookingStatusHistoryItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
+import { ReservationApiClient } from "../api/reservationApi";
+import ReservationModulesPanel from "./ReservationModulesPanel";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -85,20 +87,13 @@ export default function PortalGate() {
   }
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
     setLoadingData(true); setModuleError(null);
-    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    const results=await Promise.allSettled([client.listCommonAreas(),client.listBookings(),client.listFacilityBlocks()]);
-    if(results[0].status==="fulfilled") setCommonAreas(results[0].value);
-    else setCommonAreas([]);
-    if(results[1].status==="fulfilled") setBookings(results[1].value);
-    else setBookings([]);
-    if(results[2].status==="fulfilled") setBlocks(results[2].value);
-    else setBlocks([]);
-    const failures:string[]=[];
-    if(results[0].status==="rejected") failures.push("części wspólnych");
-    if(results[1].status==="rejected") failures.push("rezerwacji");
-    if(results[2].status==="rejected") failures.push("blokad obiektów");
-    if(failures.length) setModuleError("Nie udało się pobrać danych Portalu: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
-    setLoadingData(false);
+    setCommonAreas([]); setBookings([]); setBlocks([]);
+    const client=new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>currentIdentity.accessToken);
+    try {
+      await client.verifyTenantContext();
+    } catch(err) {
+      setModuleError(err instanceof Error?err.message:"Nie udało się zweryfikować dostępu do wspólnoty.");
+    } finally { setLoadingData(false); }
   }
   async function loadTenantTimeZone(membership:PortalMembership,currentIdentity:PortalIdentity){
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
@@ -202,11 +197,13 @@ export default function PortalGate() {
         <p className="text-sm text-slate-600">Zalogowano jako <b>{identity.username}</b>.</p>
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
         {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
-          <div className="portal-membership-grid grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+          <div className="portal-membership-grid grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
         {selected && <section className="portal-selected-workspace mt-5 border-t pt-5">
           <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
+          <ReservationModulesPanel membership={selected} identity={identity} />
+          {false && <>
           <section className="portal-panel mt-4 rounded-xl border p-3">
             <b className="text-sm">Strefa czasowa wspólnoty</b>
             <p className="text-xs text-slate-600 mt-1">Ustaw identyfikator IANA właściwy dla lokalizacji tej wspólnoty (np. America/Sao_Paulo, America/Mexico_City lub Europe/Madrid). Nie jest on wyliczany z kraju.</p>
@@ -298,6 +295,7 @@ export default function PortalGate() {
             <label className="text-xs">Do<input type="datetime-local" value={blockEnds} onChange={e=>setBlockEnds(e.target.value)} required className="input mt-1"/></label>
             <button disabled={!blockFacility.trim()||!blockReason.trim()||!blockStarts||!blockEnds||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50 sm:col-span-2">Zapisz blokadę</button>
           </form>}
+          </>}
         </section>}
         <button onClick={logout} className="mt-5 text-sm text-slate-600 underline">Wyloguj</button>
       </div> : challenge ? <form onSubmit={submitCode} className="mt-6 grid gap-3">
