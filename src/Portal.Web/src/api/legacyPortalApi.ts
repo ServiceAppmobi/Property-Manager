@@ -116,13 +116,39 @@ export class LegacyPortalApiClient {
     }));
   }
 
-  postCrmModule<T = unknown>(module: "contact" | "case" | "announcement" | "booking" | "voting" | "settings", payload: Record<string, unknown>): Promise<T> {
-    const accountId = getLegacySelectedAccountId();
+  postCrmModule<T = unknown>(
+    module: "contact" | "case" | "announcement" | "booking" | "voting" | "settings",
+    payload: Record<string, unknown>,
+    accountId = getLegacySelectedAccountId(),
+  ): Promise<T> {
     if (!accountId) throw new Error("Brak wybranego konta CRM dla tej operacji.");
     return this.request<T>(`/api/crm/modules/${module}`, {
       method: "POST",
       body: JSON.stringify({ ...payload, accountId }),
     });
+  }
+
+  getAccountState<T = { entries?: Record<string, string> }>(accountId: string): Promise<T> {
+    if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
+    return this.request<T>(`/api/portal/account-state?accountId=${encodeURIComponent(accountId)}`);
+  }
+
+  saveAccountState<T = unknown>(accountId: string, entries: Record<string, string>): Promise<T> {
+    if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
+    return this.request<T>("/api/portal/account-state", {
+      method: "POST",
+      body: JSON.stringify({ accountId, entries }),
+    });
+  }
+
+  getBillingCatalog<T = unknown>(currency?: string): Promise<T> {
+    const query = currency ? `?currency=${encodeURIComponent(currency)}` : "";
+    return this.request<T>(`/api/billing/catalog${query}`);
+  }
+
+  getBillingUsage<T = unknown>(accountId: string): Promise<T> {
+    if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
+    return this.request<T>(`/api/billing/usage?accountId=${encodeURIComponent(accountId)}`);
   }
 
   getAccountWorkspace<T = unknown>(accountId: string, refresh = false): Promise<T> {
