@@ -186,22 +186,28 @@ export default function PortalGate() {
   }
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);}
 
-  return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-    <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-      <div className="text-xs font-bold tracking-[.18em] text-blue-700 uppercase">Portal Zarządcy</div>
-      <h1 className="text-2xl font-bold text-slate-900 mt-2">Bezpieczny dostęp do wspólnoty</h1>
-      <p className="text-sm text-slate-600 mt-2">Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera.</p>
+  return <main className="portal-shell min-h-screen flex items-center justify-center p-4">
+    <section className="portal-frame w-full bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+      <header className="portal-brandbar">
+        <div className="portal-brand-lockup"><span className="portal-brand-mark">SA</span><span><b className="portal-brand-name">ServiceApp</b><small className="portal-brand-caption">PORTAL ZARZĄDCY NIERUCHOMOŚCI</small></span></div>
+        <span className="portal-security-chip"><span className="portal-security-dot"/> Dostęp chroniony</span>
+      </header>
+      <div className="portal-page-intro">
+        <div className="portal-eyebrow">{identity ? "CENTRUM ZARZĄDZANIA" : "BEZPIECZNY DOSTĘP"}</div>
+        <h1 className="text-2xl font-bold text-slate-900 mt-2">{identity ? "Panel zarządzania wspólnotą" : "Bezpieczny dostęp do wspólnoty"}</h1>
+        <p className="text-sm text-slate-600 mt-2">{identity ? "Zarządzaj obiektami, dostępnością i rezerwacjami w jednym miejscu." : "Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera."}</p>
+      </div>
       {configError ? <div role="alert" className="mt-6 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">{configError}</div> :
-      identity ? <div className="mt-6">
+      identity ? <div className="portal-workspace mt-6">
         <p className="text-sm text-slate-600">Zalogowano jako <b>{identity.username}</b>.</p>
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
         {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
-          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+          <div className="portal-membership-grid grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
-        {selected && <section className="mt-5 border-t pt-5">
+        {selected && <section className="portal-selected-workspace mt-5 border-t pt-5">
           <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
-          <section className="mt-4 rounded-xl border p-3">
+          <section className="portal-panel mt-4 rounded-xl border p-3">
             <b className="text-sm">Strefa czasowa wspólnoty</b>
             <p className="text-xs text-slate-600 mt-1">Ustaw identyfikator IANA właściwy dla lokalizacji tej wspólnoty (np. America/Sao_Paulo, America/Mexico_City lub Europe/Madrid). Nie jest on wyliczany z kraju.</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -213,11 +219,11 @@ export default function PortalGate() {
           </section>
           {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
-          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
+          <div className="portal-crm-notice mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
             <b className="text-sm text-blue-900">Dane zarządzane w Dynamics CRM</b>
             <p className="text-xs text-blue-800 mt-1">Zgłoszenia, ogłoszenia, propozycje, głosowania, mieszkańcy i dokumenty pozostają zarządzane w CRM. Integracja odczytowa CRM nie jest jeszcze podłączona w tej wersji Portalu.</p>
           </div>
-          <section className="mt-4 rounded-xl border p-3">
+          <section className="portal-panel mt-4 rounded-xl border p-3">
             <div className="flex items-center justify-between gap-2"><b className="text-sm">Części wspólne i obiekty ({commonAreas.length})</b><span className="text-xs text-slate-500">Zarządzanie w Portalu</span></div>
             <div className="mt-2 grid sm:grid-cols-2 gap-2">
               {commonAreas.map(area=><article key={area.id} className="rounded-lg border p-2 text-xs">
@@ -274,7 +280,7 @@ export default function PortalGate() {
               {!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}
             </div>
           </div>
-          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<div className="mt-4 rounded-xl border p-3">
+          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<div className="portal-panel mt-4 rounded-xl border p-3">
             <b className="text-sm">Rezerwacja części wspólnej</b>
             <form onSubmit={e=>{e.preventDefault();createBooking();}} className="mt-2 grid sm:grid-cols-2 gap-2">
               <select value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
