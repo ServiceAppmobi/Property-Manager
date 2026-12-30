@@ -11,7 +11,6 @@ const MODULE_LABELS: Record<ReservationModuleKey,string> = {
   spa_sauna:"Spa & Sauna", courts_fields:"Courts & Fields", community_hall:"Community Hall",
   grill_garden:"Grill & Garden", coworking:"Coworking", work_room:"Work Room",
 };
-const EMPTY_HOURS = '{"Monday":[],"Tuesday":[],"Wednesday":[],"Thursday":[],"Friday":[],"Saturday":[],"Sunday":[]}';
 
 export default function ReservationModulesPanel({ membership, identity }:{membership:PortalMembership;identity:PortalIdentity}) {
   const [catalog,setCatalog]=useState<ReservationModuleDefinition[]>([]);
@@ -26,16 +25,16 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [showResource,setShowResource]=useState(false);
   const [name,setName]=useState("");
   const [description,setDescription]=useState("");
-  const [capacity,setCapacity]=useState("1");
+  const [capacity,setCapacity]=useState("");
   const [timeZone,setTimeZone]=useState("");
-  const [slotMinutes,setSlotMinutes]=useState("60");
-  const [maximumMinutes,setMaximumMinutes]=useState("120");
-  const [horizonDays,setHorizonDays]=useState("30");
-  const [leadMinutes,setLeadMinutes]=useState("0");
-  const [cancellationMinutes,setCancellationMinutes]=useState("0");
-  const [turnoverMinutes,setTurnoverMinutes]=useState("0");
-  const [requiresApproval,setRequiresApproval]=useState(true);
-  const [operatingHours,setOperatingHours]=useState(EMPTY_HOURS);
+  const [slotMinutes,setSlotMinutes]=useState("");
+  const [maximumMinutes,setMaximumMinutes]=useState("");
+  const [horizonDays,setHorizonDays]=useState("");
+  const [leadMinutes,setLeadMinutes]=useState("");
+  const [cancellationMinutes,setCancellationMinutes]=useState("");
+  const [turnoverMinutes,setTurnoverMinutes]=useState("");
+  const [requiresApproval,setRequiresApproval]=useState("");
+  const [operatingHours,setOperatingHours]=useState("");
   const [blockResourceId,setBlockResourceId]=useState("");
   const [blockStart,setBlockStart]=useState("");
   const [blockEnd,setBlockEnd]=useState("");
@@ -61,13 +60,13 @@ export default function ReservationModulesPanel({ membership, identity }:{member
 
   async function createResource(e:React.FormEvent){
     e.preventDefault();setError(null);setMessage(null);
-    if(!name.trim()||!timeZone.trim()){setError("Podaj nazwę zasobu i strefę czasową IANA.");return;}
+    if(!name.trim()||!timeZone.trim()||!requiresApproval||!operatingHours.trim()){setError("Podaj nazwę zasobu, strefę czasową, decyzję o zatwierdzaniu i rzeczywiste godziny otwarcia.");return;}
     let hours:ReservationPolicy["operatingHours"];
     try {hours=JSON.parse(operatingHours);if(!hours||typeof hours!=="object"||Array.isArray(hours))throw new Error();}
     catch {setError("Godziny otwarcia muszą być poprawnym obiektem JSON z dniami tygodnia i przedziałami start/end.");return;}
     const cap=Number(capacity),slot=Number(slotMinutes),maximum=Number(maximumMinutes),horizon=Number(horizonDays),lead=Number(leadMinutes),cancel=Number(cancellationMinutes),turnover=Number(turnoverMinutes),party=Number(maximumPartySize);
-    if([cap,slot,maximum,horizon,lead,cancel,turnover,party].some(v=>!Number.isInteger(v))){setError("Wszystkie wartości liczbowe muszą być liczbami całkowitymi.");return;}
-    const policy:ReservationPolicy={timeZoneId:timeZone.trim(),slotDurationMinutes:slot,maximumReservationMinutes:maximum,bookingHorizonDays:horizon,minimumLeadTimeMinutes:lead,cancellationDeadlineMinutes:cancel,capacity:cap,turnoverBufferMinutes:turnover,requiresApproval,operatingHours:hours};
+    if([cap,slot,maximum,horizon,lead,cancel,turnover,party].some(v=>!Number.isInteger(v))||cap<1||slot<1||maximum<slot||horizon<1||lead<0||cancel<0||turnover<0){setError("Uzupełnij wszystkie wartości liczbowe; slot, czas maksymalny i horyzont muszą być dodatnie, a czasy wyprzedzenia i przerwy nieujemne.");return;}
+    const policy:ReservationPolicy={timeZoneId:timeZone.trim(),slotDurationMinutes:slot,maximumReservationMinutes:maximum,bookingHorizonDays:horizon,minimumLeadTimeMinutes:lead,cancellationDeadlineMinutes:cancel,capacity:cap,turnoverBufferMinutes:turnover,requiresApproval:requiresApproval==="yes",operatingHours:hours};
     try {
       await client.createResource(moduleKey,{communityId:membership.tenantId,name:name.trim(),description:description.trim()||null,capacity:cap,policy,attributes:{},moduleOptions:{}});
       setName("");setDescription("");setShowResource(false);setMessage("Zasób został zapisany.");
@@ -127,7 +126,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
         <label className="text-xs">Minimalne wyprzedzenie (min)<input type="number" min="0" value={leadMinutes} onChange={e=>setLeadMinutes(e.target.value)} className="input mt-1"/></label>
         <label className="text-xs">Termin anulowania przed rezerwacją (min)<input type="number" min="0" value={cancellationMinutes} onChange={e=>setCancellationMinutes(e.target.value)} className="input mt-1"/></label>
         <label className="text-xs">Przerwa techniczna (min)<input type="number" min="0" value={turnoverMinutes} onChange={e=>setTurnoverMinutes(e.target.value)} className="input mt-1"/></label>
-        <label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={requiresApproval} onChange={e=>setRequiresApproval(e.target.checked)}/> Rezerwacje wymagają zatwierdzenia</label>
+        <label className="text-xs sm:col-span-2">Zatwierdzanie rezerwacji<select value={requiresApproval} onChange={e=>setRequiresApproval(e.target.value)} required className="input mt-1"><option value="">Wybierz ustawienie</option><option value="yes">Wymagaj zatwierdzenia</option><option value="no">Nie wymagaj zatwierdzenia</option></select></label>
         <label className="text-xs sm:col-span-2">Godziny otwarcia — JSON (wprowadź rzeczywiste godziny wspólnoty)<textarea rows={5} value={operatingHours} onChange={e=>setOperatingHours(e.target.value)} className="input mt-1 font-mono text-xs"/></label>
         <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Zapisz zasób i politykę</button>
       </form>}
