@@ -42,6 +42,8 @@ The old Portal navigation contains additional product areas, including document/
 
 The dedicated `ServiceApp-Backend-Web-Admin-Console` repository currently contains a minimal API shell with health endpoints and billing catalog/quote routes; its `Program.cs` does not register CRM, membership, document, chat, security, receptionist, or service-order endpoints. It therefore cannot currently serve as a verified replacement contract for those modules.
 
+A separate open draft in that backend repository (`feature/portal-expiring-documents-reminders`, PR #4) now contains pure document-reminder and manager-notification policy classes plus a PostgreSQL migration foundation. These are not API endpoints or live integrations: the branch's `Program.cs` remains the same shell, and its migration, scheduler, CRM/SharePoint data adapter, authenticated tenant resolver, email/SMS delivery and UI wiring remain outstanding. The manager notification / To do policy is likewise not connected to persisted events.
+
 ## Security and release constraints
 
 - The account ID in the browser is a selector, not proof of authorization. Server-side membership validation must be verified for every endpoint before production release.
