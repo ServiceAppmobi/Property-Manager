@@ -34,7 +34,6 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [leadMinutes,setLeadMinutes]=useState("0");
   const [cancellationMinutes,setCancellationMinutes]=useState("0");
   const [turnoverMinutes,setTurnoverMinutes]=useState("0");
-  const [maximumPartySize,setMaximumPartySize]=useState("1");
   const [requiresApproval,setRequiresApproval]=useState(true);
   const [operatingHours,setOperatingHours]=useState(EMPTY_HOURS);
   const [blockResourceId,setBlockResourceId]=useState("");
@@ -77,15 +76,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     } catch(e) {setError(e instanceof ReservationApiError?e.message:"Nie udało się zapisać zasobu.");}
   }
 
-  async function toggleModule(enabled:boolean){
-    if(!selectedSetting){setError("Najpierw utwórz pierwszy zasób tego modułu, aby zapisać jego politykę i godziny.");return;}
-    let hours:ReservationPolicy["operatingHours"];
-    try {hours=typeof selectedSetting.operatingHours==="string"?JSON.parse(selectedSetting.operatingHours):selectedSetting.operatingHours;}
-    catch {setError("Zapisane godziny otwarcia mają nieprawidłowy format.");return;}
-    const policy:ReservationPolicy={timeZoneId:selectedSetting.timeZoneId,slotDurationMinutes:60,maximumReservationMinutes:60,bookingHorizonDays:selectedSetting.bookingHorizonDays,minimumLeadTimeMinutes:selectedSetting.minimumLeadTimeMinutes,cancellationDeadlineMinutes:selectedSetting.cancellationDeadlineMinutes,capacity:1,turnoverBufferMinutes:0,requiresApproval:selectedSetting.requiresApproval,operatingHours:hours};
-    try {await client.updateModuleSettings(moduleKey,enabled,policy);setMessage("Zmieniono status modułu.");await load();}
-    catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zmienić statusu modułu.");}
-  }
+
 
   async function addBlock(e:React.FormEvent){
     e.preventDefault();if(!blockResourceId||!blockStart||!blockEnd||!blockReason.trim())return;
@@ -100,7 +91,6 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zmienić statusu rezerwacji.");}
   }
 
-  const moduleEnabled=selectedSetting?.enabled??false;
   return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="text-xs font-semibold tracking-wide text-blue-700">MODUŁY REZERWACJI</p><h2 className="mt-1 text-lg font-bold text-slate-900">Obiekty, dostępność i kalendarze</h2><p className="mt-1 text-xs text-slate-500">Dane są pobierane z dedykowanego API Portalu po ponownej weryfikacji członkostwa w CRM.</p></div>
@@ -115,7 +105,6 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     </div>
     <div className="mt-4 rounded-xl border border-slate-200 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{MODULE_LABELS[moduleKey]}</h3><p className="text-xs text-slate-500">{selectedModule?.resourceUnit??"Zasoby i rezerwacje"}</p></div><div className="flex gap-2">
-        {selectedSetting&&<button type="button" onClick={()=>void toggleModule(!moduleEnabled)} className="rounded-lg border px-3 py-2 text-xs">{moduleEnabled?"Wyłącz moduł":"Włącz moduł"}</button>}
         <button type="button" onClick={()=>setShowResource(v=>!v)} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">{showResource?"Zamknij formularz":"Dodaj zasób"}</button>
       </div></div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -139,7 +128,6 @@ export default function ReservationModulesPanel({ membership, identity }:{member
         <label className="text-xs">Minimalne wyprzedzenie (min)<input type="number" min="0" value={leadMinutes} onChange={e=>setLeadMinutes(e.target.value)} className="input mt-1"/></label>
         <label className="text-xs">Termin anulowania przed rezerwacją (min)<input type="number" min="0" value={cancellationMinutes} onChange={e=>setCancellationMinutes(e.target.value)} className="input mt-1"/></label>
         <label className="text-xs">Przerwa techniczna (min)<input type="number" min="0" value={turnoverMinutes} onChange={e=>setTurnoverMinutes(e.target.value)} className="input mt-1"/></label>
-        <label className="text-xs">Maksymalna liczba osób w rezerwacji<input type="number" min="1" value={maximumPartySize} onChange={e=>setMaximumPartySize(e.target.value)} className="input mt-1"/></label>
         <label className="flex items-center gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={requiresApproval} onChange={e=>setRequiresApproval(e.target.checked)}/> Rezerwacje wymagają zatwierdzenia</label>
         <label className="text-xs sm:col-span-2">Godziny otwarcia — JSON (wprowadź rzeczywiste godziny wspólnoty)<textarea rows={5} value={operatingHours} onChange={e=>setOperatingHours(e.target.value)} className="input mt-1 font-mono text-xs"/></label>
         <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Zapisz zasób i politykę</button>
