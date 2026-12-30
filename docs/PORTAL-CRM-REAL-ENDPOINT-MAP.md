@@ -17,11 +17,11 @@ This document separates endpoints observed in the currently deployed `portal-amp
 | `/api/crm/modules/booking` | POST | `{ accountId, amenity, slot, resident, status }` | Connected; Pool/Gym booking create |
 | `/api/crm/modules/settings` | POST | `{ accountId, accountName, phone, email, plan, currency, settingsJson }`; old helper treats success only when response JSON has `ok: true` | Connected; CRM account settings |
 | `/api/auth/logout` | POST | Same-origin session logout | Connected |
-| `/api/portal/account-state?accountId=...` | GET | JSON `{ entries: { [key]: string } }` | Adapter available; UI state migration not yet activated |
-| `/api/portal/account-state` | POST | `{ accountId, entries }` | Adapter available; UI state migration not yet activated |
+| `/api/portal/account-state?accountId=...` | GET | JSON `{ entries: { [key]: string } }`; old helper restores only when the account-scoped profile-preferences sentinel is absent, then writes string values under `acct::<accountId>::<key>` | Adapter available; automatic restoration remains pending until account-state migration is tested against authenticated production data |
+| `/api/portal/account-state` | POST | `{ accountId, entries }`; old helper gathers the selected account's `acct::<accountId>::*` local-storage entries and debounces sync after `serviceapp:account-state-dirty` | Adapter available; no new UI writes until storage compatibility and server-side account authorization are verified |
 | `/api/billing/catalog?currency=...` | GET | Live billing catalogue in existing portal backend | Not yet surfaced in UI |
 | `/api/billing/usage?accountId=...` | GET | Usage for account | Not yet surfaced in UI |
-| `/api/crm/me/photo` | GET | Authenticated user's CRM photo | Existing route observed; avatar not yet wired in new shell |
+| `/api/crm/me/photo` | GET | Authenticated user's CRM photo | Connected in Premium Blue header; image failure hides the photo and leaves the ServiceApp mark visible |
 | `/api/twilio/sms` | POST | `{ to, body }`; old helper records usage separately | Not wired; requires explicit send workflow and cost controls |
 
 The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader CRM collections and are used by the old administrative helper. They are intentionally not used as tenant account selectors or tenant contact sources. The tenant selector uses `my-accounts`; tenant records use the selected account's workspace.
@@ -34,6 +34,7 @@ The separate `/api/crm/accounts` and `/api/crm/contacts` routes return broader C
 - Workspace views for dashboard, buildings, apartments, contacts, cases, announcements, voting, Pool/Gym bookings, finance payments, advances and CRM settings.
 - Writes only to the six observed CRM module endpoints above.
 - CRM settings save is considered successful only when the server returns `{ ok: true }`.
+- Authenticated CRM profile photo is displayed in the Premium Blue header through the existing same-origin `/api/crm/me/photo` route.
 
 ## Not yet safely implementable from verified evidence
 
