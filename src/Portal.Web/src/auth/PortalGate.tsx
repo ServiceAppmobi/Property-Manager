@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { PortalApiClient, type BookingItem, type BookingStatusHistoryItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
 import { ReservationApiClient } from "../api/reservationApi";
 import ReservationModulesPanel from "./ReservationModulesPanel";
-import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
+import { cognitoConfigurationError, getPortalAccessToken, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
   const [email,setEmail]=useState("");
@@ -88,7 +88,7 @@ export default function PortalGate() {
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
     setLoadingData(true); setModuleError(null);
     setCommonAreas([]); setBookings([]); setBlocks([]);
-    const client=new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>currentIdentity.accessToken);
+    const client=new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>getPortalAccessToken());
     try {
       await client.verifyTenantContext();
     } catch(err) {
