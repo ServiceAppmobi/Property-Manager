@@ -303,12 +303,12 @@ export default function PortalGate() {
         <label className="text-sm font-medium">Powtórz nowe hasło<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} minLength={12} className="input mt-1" required /></label>
         <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Zapisuję…":"Ustaw nowe hasło"}</button>
       </form> : <form onSubmit={submitSignIn} className="mt-6 grid gap-3">
-        <label className="text-sm font-medium">Adres e-mail<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="input mt-1" required /></label>
+        <label className="text-sm font-medium">Adres e-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className="input mt-1" required /></label>
         <label className="text-sm font-medium">Hasło<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="input mt-1" required /></label>
         <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Loguję…":"Zaloguj się"}</button>
       </form>}
       {error && <p role="alert" className="mt-4 text-sm text-red-700 bg-red-50 rounded-lg p-3">{error}</p>}
-      <p className="mt-6 text-xs text-slate-400">Sesja dotychczasowego konta ServiceApp jest przechowywana w sessionStorage i weryfikowana przez istniejący WebService.</p>
+      <p className="mt-6 text-xs text-slate-400">Sesja i token dostępu są przechowywane przez SDK Cognito. Nie zapisujemy ich w localStorage.</p>
     </section>
   </main>;
 }
