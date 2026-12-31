@@ -109,8 +109,8 @@ export class PortalApiError extends Error {
 /**
  * Thin typed client for the isolated Portal API.
  *
- * The caller must obtain the Cognito access token from the authenticated
- * session provider. This module deliberately does not persist tokens or
+ * The caller must obtain the existing ServiceApp bearer token from the
+ * Portal session provider. The API validates it against the legacy WebService. This module deliberately does not persist tokens or
  * infer tenant identity from local UI state.
  */
 export class PortalApiClient {
