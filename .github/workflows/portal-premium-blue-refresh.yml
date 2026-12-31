@@ -7,7 +7,7 @@ on:
       - "src/Portal.Web/**"
       - ".github/workflows/portal-premium-blue-refresh.yml"
   push:
-    branches: [feature/portal-premium-blue-refresh, work/portal-premium-blue-shell]
+    branches: [feature/portal-premium-blue-refresh, work/portal-premium-blue-shell, feature/portal-premium-blue-screen-parity]
     paths:
       - "src/Portal.Web/**"
       - ".github/workflows/portal-premium-blue-refresh.yml"
