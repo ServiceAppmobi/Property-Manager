@@ -1,19 +1,20 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Portal MVP container foundation — separate immutable ECR, IAM roles, logs,
-  Fargate task definition and IP target group; no production listener rule.
+  Portal API container foundation — separate immutable ECR, IAM roles, logs,
+  Fargate task definition and IP target group for the dedicated Portal API ALB.
 
 Metadata:
   AWSToolsMetrics:
     AWSAgentToolkit: aws-cloudformation@3
   com.aws.cloudformation.Context:
-    arch: Dedicated Portal API image and Fargate task-definition family; target group is prepared separately from production listener routing.
+    arch: Dedicated Portal API image and Fargate task-definition family; target group is used only by the separate Portal API ALB.
     must:
       - Never reuse or update the ServiceApp mobile ECR repository or task-definition family.
       - Task role and execution role must remain separate.
       - Runtime task role starts with no broad permissions; add only verified Portal requirements.
       - The task target group must be IP type for Fargate awsvpc networking.
-      - Do not create or enable a listener rule until the Portal task is healthy and release gate is approved.
+      - Never attach the Portal target group to the existing mobile ALB or change mobile listener rules.
+      - The dedicated Portal API ALB may forward to this target group only after the `/health/ready` check is healthy.
     ref:
       - at: infra/mvp/source-audit.md
         has: Recovered source currently lacks build metadata, container port and health endpoint
@@ -214,5 +215,5 @@ Outputs:
     Description: Portal API CloudWatch log group.
     Value: !Ref PortalApiLogGroup
   PortalTargetGroupArn:
-    Description: Dedicated IP target group; not attached to any listener yet.
+    Description: Dedicated IP target group for the isolated Portal API ALB.
     Value: !Ref PortalApiTargetGroup
