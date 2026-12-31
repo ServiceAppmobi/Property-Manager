@@ -19,7 +19,7 @@ Validated against AWS CloudFormation in `eu-west-2` on 2026-12-27 using the serv
 
 - `cfn-lint` and `cfn-guard` are not installed in the current working environment. They were not installed or downloaded.
 - AWS `ValidateTemplate` does not replace full resource-property linting or security-policy evaluation.
-- No CloudFormation stack, VPC subnet, NAT Gateway, EIP, RDS instance, ECR repository, IAM role, ECS task definition, target group, listener rule or DNS record has been created.
+- The original template validation was read-only on 27 December 2026. The owner subsequently approved deployment on 31 December 2026. The `portal-premium-blue-network`, `portal-premium-blue-database`, `portal-premium-blue-auth` and `portal-premium-blue-api-compute` stacks are now deployed; the dedicated ALB, DNS alias, ECS cluster/service and GitHub deploy role are also live. The API target group health check is `/health/ready` and is healthy.
 - Before deployment, run the approved local CloudFormation validator and cfn-guard, then perform account-aware pre-deployment checks.
 
 ## Deployment blockers
