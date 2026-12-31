@@ -105,7 +105,7 @@ END $$;
 
 -- Exercise the real migration-created RLS policies and runtime grants.
 SET ROLE portal_app;
-DO $
+DO $$
 BEGIN
   IF NOT has_column_privilege('portal_app', 'portal_tenants', 'id', 'INSERT') OR
      NOT has_column_privilege('portal_app', 'portal_tenants', 'name', 'INSERT') OR
@@ -119,7 +119,7 @@ BEGIN
     RAISE EXCEPTION 'CRM tenant projection UPDATE grants are not least-privilege';
   END IF;
 END $;
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM portal_cases) <> 0 THEN
     RAISE EXCEPTION 'Cases are visible without tenant context';
