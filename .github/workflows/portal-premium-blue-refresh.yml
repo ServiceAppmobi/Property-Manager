@@ -1,8 +1,13 @@
 name: Portal Premium Blue Refresh CI
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/Portal.Web/**"
+      - ".github/workflows/portal-premium-blue-refresh.yml"
   push:
-    branches: [feature/portal-premium-blue-refresh]
+    branches: [feature/portal-premium-blue-refresh, work/portal-premium-blue-shell]
     paths:
       - "src/Portal.Web/**"
       - ".github/workflows/portal-premium-blue-refresh.yml"
