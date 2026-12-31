@@ -216,7 +216,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
 
   return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-xs font-semibold tracking-wide text-blue-700">MODUŁY REZERWACJI</p><h2 className="mt-1 text-lg font-bold text-slate-900">Obiekty, dostępność i kalendarze</h2><p className="mt-1 text-xs text-slate-500">Dane są pobierane z dedykowanego API Portalu po ponownej weryfikacji członkostwa w CRM.</p></div>
+      <div><p className="text-xs font-semibold tracking-wide text-blue-700">MODUŁY REZERWACJI</p><h2 className="mt-1 text-lg font-bold text-slate-900">Obiekty, dostępność i kalendarze</h2><p className="mt-1 text-xs text-slate-500">Dane są pobierane z dedykowanego API Portalu po weryfikacji aktywnego członkostwa Portalu.</p></div>
       <button type="button" onClick={()=>void load()} disabled={loading} className="rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50">{loading?"Ładowanie…":"Odśwież"}</button>
     </div>
     {error&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

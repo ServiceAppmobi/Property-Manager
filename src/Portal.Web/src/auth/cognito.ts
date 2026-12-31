@@ -35,7 +35,7 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
-    if (response.status === 403) throw new Error("To konto nie ma aktywnego, zweryfikowanego powiązania z CRM.");
+    if (response.status === 403) throw new Error("To konto nie ma aktywnego członkostwa w Portalu.");
     if (response.status === 503) throw new Error("Weryfikacja dostępu w Dynamics CRM jest chwilowo niedostępna.");
     throw new Error("Nie udało się pobrać członkostw wspólnot.");
   }
