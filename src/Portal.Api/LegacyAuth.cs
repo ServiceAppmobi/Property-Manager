@@ -29,9 +29,9 @@ public sealed class LegacyAuthService
     }
 
     public async Task<(string AccessToken, LegacyUserProfile Profile)?> LoginAsync(
-        string login, string password, CancellationToken ct)
+        string email, string password, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             return null;
 
         if (string.IsNullOrWhiteSpace(_apiKey))
@@ -41,7 +41,7 @@ public sealed class LegacyAuthService
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/api/Account/Token")
         {
             Content = new StringContent(
-                JsonSerializer.Serialize(new { Username = login.Trim(), Password = password }),
+                JsonSerializer.Serialize(new { Username = email.Trim(), Password = password }),
                 Encoding.UTF8, "application/json")
         };
         request.Headers.Add("Api-Key", _apiKey);
