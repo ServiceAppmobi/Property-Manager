@@ -303,7 +303,7 @@ export default function PortalGate() {
         <label className="text-sm font-medium">Powtórz nowe hasło<input type="password" autoComplete="new-password" value={confirmNewPassword} onChange={e=>setConfirmNewPassword(e.target.value)} minLength={12} className="input mt-1" required /></label>
         <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Zapisuję…":"Ustaw nowe hasło"}</button>
       </form> : <form onSubmit={submitSignIn} className="mt-6 grid gap-3">
-        <label className="text-sm font-medium">Adres e-mail<input type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className="input mt-1" required /></label>
+        <label className="text-sm font-medium">Login lub adres e-mail<input type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} className="input mt-1" required /></label>
         <label className="text-sm font-medium">Hasło<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className="input mt-1" required /></label>
         <button disabled={busy} className="rounded-xl bg-blue-700 text-white p-3 font-semibold disabled:opacity-50">{busy?"Loguję…":"Zaloguj się"}</button>
       </form>}
