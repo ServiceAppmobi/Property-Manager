@@ -99,7 +99,7 @@ public sealed class LegacyBearerHandler : AuthenticationHandler<AuthenticationSc
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        var header = Request.Headers.Authorization.ToString();
+        var header = Request.Headers["Authorization"].ToString();
         if (string.IsNullOrWhiteSpace(header)) return AuthenticateResult.NoResult();
         if (!AuthenticationHeaderValue.TryParse(header, out var parsed) ||
             !string.Equals(parsed.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ||
