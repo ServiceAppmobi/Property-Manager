@@ -66,6 +66,8 @@ var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
 var clientId = RequiredEnvironment("COGNITO_APP_CLIENT_ID");
 var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
 var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
+var crmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
+var crmMemberships = new CrmMembershipService(crmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services
@@ -159,29 +161,8 @@ app.MapGet("/api/v1/memberships", async (
 
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
-    await using (var context = new NpgsqlCommand(
-        "SELECT set_config('app.user_sub', @subject, TRUE)", connection, transaction))
-    {
-        context.Parameters.AddWithValue("subject", subject);
-        await context.ExecuteNonQueryAsync(ct);
-    }
-
-    await using var command = new NpgsqlCommand("""
-        SELECT t.id, t.name, t.country_code, m.role
-        FROM portal_user_tenant_memberships m
-        JOIN portal_tenants t ON t.id = m.tenant_id
-        WHERE m.cognito_sub = @subject AND m.is_active = TRUE
-        ORDER BY t.name
-        """, connection, transaction);
-    command.Parameters.AddWithValue("subject", subject);
-    var memberships = new List<TenantMembershipResponse>();
-    await using (var reader = await command.ExecuteReaderAsync(ct))
-    {
-        while (await reader.ReadAsync(ct))
-            memberships.Add(new TenantMembershipResponse(
-                reader.GetGuid(0), reader.GetString(1), reader.GetString(2).Trim(),
-                reader.GetString(3)));
-    }
+    var memberships = await crmMemberships.GetMembershipsAsync(
+        subject, connection, transaction, ct);
     await transaction.CommitAsync(ct);
     return Results.Ok(memberships);
 }).RequireAuthorization();
@@ -197,7 +178,7 @@ api.MapGet("/tenant-settings", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
     await using var command = new NpgsqlCommand(
         "SELECT id, name, country_code, time_zone FROM portal_tenants WHERE id = @tenant_id",
@@ -228,7 +209,7 @@ api.MapPut("/tenant-settings/time-zone", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role != "manager") return Results.Forbid();
 
     await using (var validate = new NpgsqlCommand(
@@ -265,7 +246,7 @@ api.MapGet("/cases", async (
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
 
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is null) return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -310,7 +291,7 @@ api.MapPost("/cases", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
     var id = Guid.NewGuid();
@@ -350,7 +331,7 @@ api.MapPost("/cases/{caseId:guid}/status", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     string? previousStatus;
@@ -414,7 +395,7 @@ api.MapGet("/announcements", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -447,7 +428,7 @@ api.MapGet("/proposals", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -487,7 +468,7 @@ api.MapPost("/proposals", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
     var id = Guid.NewGuid();
@@ -519,7 +500,7 @@ api.MapGet("/common-areas", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -561,7 +542,7 @@ api.MapPost("/common-areas", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     await using (var duplicateCheck = new NpgsqlCommand("""
@@ -625,7 +606,7 @@ api.MapPut("/common-areas/{commonAreaId:guid}", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     await using (var duplicateCheck = new NpgsqlCommand("""
@@ -672,7 +653,7 @@ api.MapDelete("/common-areas/{commonAreaId:guid}", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     // Deactivate instead of hard-delete so historical bookings remain meaningful.
@@ -699,7 +680,7 @@ api.MapGet("/bookings", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is null) return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -745,7 +726,7 @@ api.MapPost("/bookings", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is null) return Results.Forbid();
     if (role is not ("manager" or "board" or "resident")) return Results.Forbid();
 
@@ -850,7 +831,7 @@ api.MapPost("/bookings/{bookingId:guid}/status", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is null) return Results.Forbid();
 
     var canManage = role is "manager" or "board" or "security";
@@ -925,7 +906,7 @@ api.MapGet("/bookings/{bookingId:guid}/history", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is null) return Results.Forbid();
 
     var canReadAll = role is "manager" or "board" or "security";
@@ -965,7 +946,7 @@ api.MapGet("/votes", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -1053,7 +1034,7 @@ api.MapPost("/votes", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     var voteId = Guid.NewGuid();
@@ -1104,7 +1085,7 @@ api.MapPost("/votes/{voteId:guid}/ballots", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
 
     await using var check = new NpgsqlCommand("""
@@ -1158,7 +1139,7 @@ api.MapPost("/announcements", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board")) return Results.Forbid();
 
     var id = Guid.NewGuid();
@@ -1189,7 +1170,7 @@ api.MapGet("/facility-blocks", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    if (await ResolveMembership(connection, transaction, subject, tenantId, ct) is null)
+    if (await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct) is null)
         return Results.Forbid();
     await using var command = new NpgsqlCommand("""
         SELECT id, facility_key, starts_at, ends_at, reason
@@ -1229,7 +1210,7 @@ api.MapPost("/facility-blocks", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board" or "security")) return Results.Forbid();
 
     var facilityKey = request.FacilityKey.Trim();
@@ -1304,7 +1285,7 @@ api.MapDelete("/facility-blocks/{blockId:guid}", async (
     await using var connection = await dataSource.OpenConnectionAsync(ct);
     await using var transaction = await connection.BeginTransactionAsync(ct);
     await SetRequestContext(connection, transaction, subject, tenantId, ct);
-    var role = await ResolveMembership(connection, transaction, subject, tenantId, ct);
+    var role = await crmMemberships.ResolveRoleAsync(connection, transaction, subject, tenantId, ct);
     if (role is not ("manager" or "board" or "security")) return Results.Forbid();
 
     await using var command = new NpgsqlCommand("""
@@ -1443,21 +1424,6 @@ static async Task SetRequestContext(
     command.Parameters.AddWithValue("subject", subject);
     command.Parameters.AddWithValue("tenant_id", tenantId.ToString());
     await command.ExecuteNonQueryAsync(ct);
-}
-
-static async Task<string?> ResolveMembership(
-    NpgsqlConnection connection, NpgsqlTransaction transaction,
-    string subject, Guid tenantId, CancellationToken ct)
-{
-    await using var command = new NpgsqlCommand("""
-        SELECT role
-        FROM portal_user_tenant_memberships
-        WHERE cognito_sub = @subject AND tenant_id = @tenant_id AND is_active = TRUE
-        LIMIT 1
-        """, connection, transaction);
-    command.Parameters.AddWithValue("subject", subject);
-    command.Parameters.AddWithValue("tenant_id", tenantId);
-    return (string?)await command.ExecuteScalarAsync(ct);
 }
 
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
