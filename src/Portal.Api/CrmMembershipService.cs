@@ -10,7 +10,7 @@ public sealed class CrmMembershipService
     public CrmMembershipService(string connectionString) =>
         _connectionString = connectionString;
 
-    public async Task<List<TenantMembershipResponse>> GetMembershipsAsync(
+    internal async Task<List<TenantMembershipResponse>> GetMembershipsAsync(
         string cognitoSubject, NpgsqlConnection connection,
         NpgsqlTransaction transaction, CancellationToken ct)
     {
