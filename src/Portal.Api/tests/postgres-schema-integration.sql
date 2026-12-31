@@ -20,6 +20,7 @@ END $$;
 \ir ../db/migrations/010_common_areas.sql
 \ir ../db/migrations/011_booking_status_history.sql
 \ir ../db/migrations/012_tenant_time_zone.sql
+\ir ../db/migrations/013_crm_tenant_projection.sql
 
 -- Seed two tenants and records as the disposable database owner.
 -- The migration intentionally leaves time zones unset until a manager configures them.
@@ -103,7 +104,21 @@ END $$;
 
 -- Exercise the real migration-created RLS policies and runtime grants.
 SET ROLE portal_app;
-DO $$
+DO $
+BEGIN
+  IF NOT has_column_privilege('portal_app', 'portal_tenants', 'id', 'INSERT') OR
+     NOT has_column_privilege('portal_app', 'portal_tenants', 'name', 'INSERT') OR
+     NOT has_column_privilege('portal_app', 'portal_tenants', 'country_code', 'INSERT') OR
+     has_column_privilege('portal_app', 'portal_tenants', 'time_zone', 'INSERT') THEN
+    RAISE EXCEPTION 'CRM tenant projection INSERT grants are not least-privilege';
+  END IF;
+  IF NOT has_column_privilege('portal_app', 'portal_tenants', 'name', 'UPDATE') OR
+     NOT has_column_privilege('portal_app', 'portal_tenants', 'country_code', 'UPDATE') OR
+     has_column_privilege('portal_app', 'portal_tenants', 'created_at', 'UPDATE') THEN
+    RAISE EXCEPTION 'CRM tenant projection UPDATE grants are not least-privilege';
+  END IF;
+END $;
+DO $
 BEGIN
   IF (SELECT count(*) FROM portal_cases) <> 0 THEN
     RAISE EXCEPTION 'Cases are visible without tenant context';
