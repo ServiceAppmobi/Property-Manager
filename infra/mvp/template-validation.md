@@ -6,7 +6,7 @@ Validated against AWS CloudFormation in `eu-west-2` on 2026-12-27 using the serv
 |---|---|---|
 | `networking.yaml` | PASS | 9 parameters; separate private subnets, per-AZ NAT, task/DB security groups and DB subnet group. Application port is deliberately required and has no default. |
 | `database.yaml` | PASS | 8 parameters; PostgreSQL 18.3, `db.t4g.micro` default, gp3 storage, encryption, managed master password, private-only access, backup retention and deletion protection. |
-| `compute.yaml` | PASS | 4 parameters; immutable ECR, image scan on push, dedicated IAM roles/log group, Fargate task definition and IP target group. No listener rule or ECS service is created by this template. |
+| `compute.yaml` | PASS | 4 parameters; immutable ECR, image scan on push, dedicated IAM roles/log group, Fargate task definition and IP target group used by the separate Portal API ALB. ECS service is deployed by the Portal API workflow. |
 
 ## Verified account compatibility
 
