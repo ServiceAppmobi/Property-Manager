@@ -10,7 +10,7 @@ Metadata:
     arch: Existing ALB VPC -> Portal-only private subnets -> Fargate + PostgreSQL; NAT egress for Microsoft Graph and AWS APIs.
     must:
       - Do not change existing ALB, listeners, default actions, mobile target groups, mobile ECS service, or mobile SQL Server RDS.
-      - Only the existing ALB security group may reach the Portal task port.
+      - Only the dedicated Portal API ALB security group may reach the Portal task port.
       - Only the Portal task security group may reach PostgreSQL on TCP 5432.
       - Portal database must not be publicly accessible.
       - No public IPs on Portal tasks or database.
