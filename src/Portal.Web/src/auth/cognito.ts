@@ -33,11 +33,11 @@ export function cognitoConfigurationError(): string | null {
   return null;
 }
 
-export async function portalSignIn(login: string, password: string) {
+export async function portalSignIn(email: string, password: string) {
   const response = await fetch(new URL("/api/auth/login", apiBaseUrl), {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ login: login.trim(), password }),
+    body: JSON.stringify({ email: email.trim(), password }),
     credentials: "omit",
     redirect: "error",
     cache: "no-store",
