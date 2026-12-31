@@ -152,6 +152,7 @@ public sealed class CrmMembershipService
             100000000 => "manager", // Zarzadca wspolnoty
             100000004 => "resident", // Najemca
             100000005 => "resident", // Właściciel
+            100000003 => "accountant", // Ksiegowy
             100000009 => "resident", // Użytkownik aplikacji
             _ => null // Unknown or non-resident CRM roles fail closed.
         };
