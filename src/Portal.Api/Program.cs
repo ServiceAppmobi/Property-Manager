@@ -1,9 +1,8 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.PowerPlatform.Dataverse.Client;
+using Microsoft.IdentityModel.Tokens;
 using Npgsql;
-using System.Threading.RateLimiting;
 
 if (args.Contains("--crm-probe", StringComparer.Ordinal))
 {
@@ -63,42 +62,47 @@ if (args.Contains("--migrate", StringComparer.Ordinal))
 
 var builder = WebApplication.CreateBuilder(args);
 
-var legacyAuthApiBaseUrl = RequiredEnvironment("LEGACY_AUTH_API_BASE_URL");
+var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
+var clientId = RequiredEnvironment("COGNITO_APP_CLIENT_ID");
 var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
 var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
 var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
-builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient("LegacyAuth", client =>
-{
-    client.BaseAddress = new Uri(legacyAuthApiBaseUrl.TrimEnd('/') + "/");
-    client.Timeout = TimeSpan.FromSeconds(10);
-    client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-});
-builder.Services.AddSingleton<LegacyAuthService>();
 builder.Services
-    .AddAuthentication(options =>
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        options.DefaultAuthenticateScheme = "LegacyBearer";
-        options.DefaultChallengeScheme = "LegacyBearer";
-    })
-    .AddScheme<AuthenticationSchemeOptions, LegacyBearerHandler>("LegacyBearer", _ => { });
-builder.Services.AddAuthorization();
-builder.Services.AddRateLimiter(options =>
-{
-    options.AddPolicy("PortalLogin", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
+        options.Authority = issuer;
+        options.RequireHttpsMetadata = true;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidateAudience = false, // Cognito access tokens use client_id, not aud.
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            NameClaimType = "username",
+            ClockSkew = TimeSpan.FromMinutes(2)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
             {
-                PermitLimit = 5,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-});
+                var tokenUse = context.Principal?.FindFirst("token_use")?.Value;
+                var tokenClientId = context.Principal?.FindFirst("client_id")?.Value;
+                if (!string.Equals(tokenUse, "access", StringComparison.Ordinal) ||
+                    !string.Equals(tokenClientId, clientId, StringComparison.Ordinal))
+                {
+                    context.Fail("Only access tokens issued to the configured Portal app client are accepted.");
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
+builder.Services.AddAuthorization();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("PortalWeb", policy =>
@@ -110,40 +114,8 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors("PortalWeb");
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-
-app.MapPost("/api/auth/login", async (
-    PortalLoginRequest request,
-    LegacyAuthService legacyAuth,
-    CancellationToken ct) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 320 ||
-        string.IsNullOrWhiteSpace(request.Password) || request.Password.Length > 1024)
-        return Results.BadRequest(new { error = "Podaj adres email i hasło." });
-
-    try
-    {
-        var result = await legacyAuth.LoginAsync(request.Email, request.Password, ct);
-        if (result is null)
-            return Results.Unauthorized();
-        return Results.Ok(new
-        {
-            accessToken = result.Value.AccessToken,
-            username = result.Value.Profile.Email,
-            sub = result.Value.Profile.UserId
-        });
-    }
-    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-    {
-        return Results.StatusCode(StatusCodes.Status408RequestTimeout);
-    }
-    catch (Exception)
-    {
-        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-    }
-}).RequireRateLimiting("PortalLogin");
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
 app.MapGet("/health/crm", () =>
@@ -1460,7 +1432,6 @@ static async Task SetRequestContext(
     await command.ExecuteNonQueryAsync(ct);
 }
 
-record PortalLoginRequest(string Email, string Password);
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
 record TenantSettingsResponse(Guid TenantId, string TenantName, string CountryCode, string? TimeZone);
 record UpdateTenantTimeZoneRequest(string TimeZone);
