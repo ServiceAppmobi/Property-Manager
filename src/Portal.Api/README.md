@@ -11,7 +11,9 @@ The Portal API exposes operational writes only for Portal-owned domains:
 
 Dynamics CRM remains responsible for communities, buildings, apartments, residents, cases, announcements, proposals, voting, resident documents and all other CRM-owned processes. Existing case, announcement, proposal and voting API routes remain in the API for compatibility; their data ownership and any future CRM integration must be handled without removing these contracts.
 
-Dataverse/API integration is deferred. This API does not currently read live CRM data. Do not treat local Portal membership records or sample data as CRM authority.
+The API reads the authenticated contact, community relationships and Portal role directly from Dynamics CRM on every membership listing and every tenant-scoped authorization check. Cognito's verified access-token username is matched to a unique active CRM contact by emailaddress1, with the legacy middlename login field as a fallback only when no email match exists. Ambiguous, inactive, missing or unsupported CRM identities fail closed.
+
+The CRM account GUID is the tenant ID. PostgreSQL portal_tenants is maintained only as a minimal operational projection (name, country code and stable CRM GUID) so Portal-owned records can use foreign keys and tenant RLS. PostgreSQL portal_user_tenant_memberships is not read or written by the API and is no longer an authorization source. The legacy table and existing rows are retained; they are not deleted. CRM role values and board-member account lookups are mapped to Portal roles using the retrieved Dataverse schema. Unknown roles do not receive access.
 
 ## Current API surface
 
@@ -39,7 +41,7 @@ Existing case, announcement, proposal and voting API routes and client contracts
 - `PORTAL_DB_CONNECTION`: Secrets Manager-injected PostgreSQL connection string for the least-privilege application role.
 - `PORTAL_WEB_ORIGIN`: exact HTTPS origin of the deployed Portal UI (scheme + host, no path); CORS permits only this origin and required methods/headers.
 
-The API requires a configured exact `PORTAL_WEB_ORIGIN`. Tenant-scoped requests require `X-Tenant-Id`; this header is a selector, never proof of membership. Every tenant-scoped request validates the Cognito `sub` against Portal operational membership inside the request transaction and applies transaction-local PostgreSQL RLS context. Runtime DB role must not own tables and must not have `BYPASSRLS`. Manager/board authorization is enforced server-side for common-area management; resident/security access is constrained by each operation.
+The API requires a configured exact `PORTAL_WEB_ORIGIN`. Tenant-scoped requests require `X-Tenant-Id`; this header is a selector, never proof of membership. Every tenant-scoped request validates the Cognito access-token username against the current Dynamics CRM contact, active status, community relationships and CRM role inside the request transaction, then applies transaction-local PostgreSQL RLS context. The Cognito `sub` remains the immutable Portal actor identifier for audit/history fields; it is not used as a CRM login key. Runtime DB role must not own tables and must not have `BYPASSRLS`. Manager/board authorization is enforced server-side for common-area management; resident/security access is constrained by each operation.
 
 Reservation and closure creation use a tenant/facility advisory transaction lock and check overlapping active reservations and blocks. Booking creation also requires an active common-area record and enforces its configured capacity. Common-area deactivation is soft so historical bookings remain meaningful.
 
@@ -59,6 +61,7 @@ Apply in order with the dedicated migration/owner identity, never the runtime ap
 10. `db/migrations/009_case_status_history.sql`
 11. `db/migrations/010_common_areas.sql`
 12. `db/migrations/011_booking_status_history.sql`
+13. `db/migrations/012_crm_tenant_projection.sql`
 
 Migrations 001–009 include legacy prototype tables for CRM-owned concepts. The API retains the existing case/announcement/proposal/voting route contracts. The legacy tables and data must not be dropped or repurposed without a reviewed migration decision. Do not drop legacy tables or data without a reviewed retention/migration decision. Migration 010 creates the Portal-owned common-area inventory with forced tenant RLS and grants only the runtime permissions required by common-area management and booking lifecycle updates. Migration 011 creates append-only reservation lifecycle history with forced tenant RLS and runtime SELECT/INSERT grants.
 
@@ -87,7 +90,7 @@ The Dockerfile expects the publish output in `src/Portal.Api/publish`.
 - Runtime DB role must not own tables and must not have `BYPASSRLS`.
 - Never inject the PostgreSQL master credential into this service.
 - Configure the ALB health check to `/health/ready` after confirming the container port (8080).
-- Dataverse/CRM integration is not implemented; do not represent CRM-owned sample data as live.
+- Contact/community/membership/role reads are live Dynamics CRM reads. The remaining legacy case/announcement/proposal/voting routes are still backed by their existing PostgreSQL prototype tables and are not represented as CRM-synchronized.
 - No AWS provisioning, production routing change or deployment is authorized by this README.
 
 
