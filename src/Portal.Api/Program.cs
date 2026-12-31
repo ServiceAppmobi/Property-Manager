@@ -16,6 +16,44 @@ if (args.Contains("--crm-probe", StringComparer.Ordinal))
     return;
 }
 
+if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
+{
+    var crmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
+    using var service = new ServiceClient(crmConnection);
+    if (!service.IsReady)
+        throw new InvalidOperationException("Dynamics CRM connection failed: " + service.LastError);
+    var selected = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["contact"] = ["emailaddress1", "middlename", "statuscode", "parentcustomerid", "new_stanowisko", "new_wsplnota1"],
+        ["account"] = ["name", "address1_country", "new_iczonekzarzadu", "new_iiczlonekzarzdu", "new_iiiczlonekzarzdu", "new_ivczlonekzarzdu", "new_vczonekzarzdu", "new_viczlonekzarzdu", "new_viiczlonekzarzdu", "new_viiiczlonekzarzdu", "new_viiiczlonekzarzdu", "new_ixczonekzarzdu"],
+        ["new_lokal"] = ["new_name", "new_wsplnota", "new_najemca1", "new_wasciciel", "new_wlasciciel2"]
+    };
+    var report = new Dictionary<string, object>();
+    foreach (var item in selected)
+    {
+        var response = (Microsoft.Xrm.Sdk.Messages.RetrieveEntityResponse)service.Execute(
+            new Microsoft.Xrm.Sdk.Messages.RetrieveEntityRequest
+            {
+                LogicalName = item.Key,
+                EntityFilters = Microsoft.Xrm.Sdk.Metadata.EntityFilters.Attributes,
+                RetrieveAsIfPublished = true
+            });
+        var attributes = response.EntityMetadata.Attributes
+            .Where(a => item.Value.Contains(a.LogicalName, StringComparer.OrdinalIgnoreCase))
+            .Select(a => new
+            {
+                logicalName = a.LogicalName,
+                type = a.AttributeType?.ToString(),
+                options = (a as Microsoft.Xrm.Sdk.Metadata.EnumAttributeMetadata)?.OptionSet?.Options?
+                    .Select(o => new { value = o.Value, label = o.Label?.UserLocalizedLabel?.Label ?? o.Label?.LocalizedLabels?.FirstOrDefault()?.Label })
+                    .ToArray()
+            }).ToArray();
+        report[item.Key] = attributes;
+    }
+    Console.WriteLine("DYNAMICS_CRM_METADATA " + System.Text.Json.JsonSerializer.Serialize(report));
+    return;
+}
+
 if (args.Contains("--migrate", StringComparer.Ordinal))
 {
     await RunPortalMigrations();
