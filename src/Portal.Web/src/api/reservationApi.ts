@@ -17,7 +17,7 @@ export class ReservationApiClient {
   private path(suffix:string):string{return `/api/v1/tenants/${encodeURIComponent(this.tenantId)}${suffix}`;}
   private async request<T>(suffix:string,init:RequestInit={}):Promise<T>{
     let token:string|null;try{token=await this.getAccessToken();}catch{throw new ReservationApiError(401,"Sesja wygasła. Zaloguj się ponownie.");}if(!token)throw new ReservationApiError(401,"Sesja wygasła. Zaloguj się ponownie.");
-    const headers=new Headers(init.headers);headers.set("Accept","application/json");headers.set("Authorization",`Bearer ${token}`);if(init.body!==undefined)headers.set("Content-Type","application/json");
+    const headers=new Headers(init.headers);headers.set("Accept","application/json");headers.set("Authorization",`Bearer ${token}`);headers.set("X-Tenant-Id",this.tenantId);if(init.body!==undefined)headers.set("Content-Type","application/json");
     let response:Response;try{response=await fetch(new URL(this.path(suffix),this.baseUrl),{...init,headers,credentials:"omit",redirect:"error",cache:"no-store"});}catch{throw new ReservationApiError(0,"Nie można połączyć się z API Portalu.");}
     if(!response.ok){const messages:Record<number,string>={400:"Dane żądania są nieprawidłowe.",401:"Sesja wygasła. Zaloguj się ponownie.",403:"Nie masz aktywnego uprawnienia do tej wspólnoty.",404:"Nie znaleziono wskazanego modułu lub zasobu.",409:"Operacja koliduje z istniejącą rezerwacją lub regułami dostępności.",503:"Usługa CRM lub baza rezerwacji jest chwilowo niedostępna."};throw new ReservationApiError(response.status,messages[response.status]??"Nie udało się wykonać operacji.");}
     if(response.status===204)return undefined as T;return await response.json() as T;
