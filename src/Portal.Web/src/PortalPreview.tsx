@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PortalApiClient, type CommonAreaItem, type BookingItem, type FacilityBlockItem, type PortalRole } from "./api/portalApi";
+import { getPortalAccessToken } from "./auth/cognito";
 import {
   LayoutDashboard, Wallet, Building2, Users, CalendarDays, ClipboardList, CreditCard,
   MessageSquare, Megaphone, Vote, FileText, Settings, Waves, Dumbbell,
@@ -73,7 +74,7 @@ export default function PortalPreview({session,onSignOut}:{session:PortalPreview
   const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const [commonAreaBusy,setCommonAreaBusy]=useState(false);
-  const api=useMemo(()=>new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:session.accessToken,tenantId:session.tenantId})),[session.accessToken,session.tenantId]);
+  const api=useMemo(()=>new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,async()=>({accessToken:await getPortalAccessToken(),tenantId:session.tenantId})),[session.accessToken,session.tenantId]);
   async function refreshPortalData(){
     setApiLoading(true);setApiError(null);
     const results=await Promise.allSettled([api.listCommonAreas(),api.listBookings(),api.listFacilityBlocks()]);
