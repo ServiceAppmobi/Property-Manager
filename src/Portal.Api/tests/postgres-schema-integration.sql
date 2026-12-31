@@ -20,6 +20,7 @@ END $$;
 \ir ../db/migrations/010_common_areas.sql
 \ir ../db/migrations/011_booking_status_history.sql
 \ir ../db/migrations/012_tenant_time_zone.sql
+\ir ../db/migrations/013_reservation_modules_and_resources.sql
 
 -- Seed two tenants and records as the disposable database owner.
 -- The migration intentionally leaves time zones unset until a manager configures them.
@@ -224,6 +225,42 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Facility overlap fixture was not visible to the authorized tenant';
   END IF;
+
+  -- Reservation module configuration and resource isolation.
+  INSERT INTO portal_reservation_module_settings
+    (tenant_id, module_key, enabled, time_zone_id, updated_by_sub)
+  VALUES ('10000000-0000-0000-0000-000000000001', 'pool', TRUE, 'Europe/Madrid', 'integration-user-a');
+  INSERT INTO portal_reservation_resources
+    (tenant_id, module_key, name, capacity, maximum_party_size, created_by_sub)
+  VALUES ('10000000-0000-0000-0000-000000000001', 'pool', 'Main pool', 30, 30, 'integration-user-a');
+  IF (SELECT count(*) FROM portal_reservation_module_settings) <> 1 OR
+     (SELECT count(*) FROM portal_reservation_resources) <> 1 THEN
+    RAISE EXCEPTION 'Reservation module/resource RLS isolation failed';
+  END IF;
+  UPDATE portal_bookings
+    SET module_key = 'pool',
+        resource_id = (SELECT id FROM portal_reservation_resources
+                       WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+                         AND name = 'Main pool'),
+        idempotency_key = 'integration-booking-1'
+    WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+      AND facility_key = 'pool';
+  IF NOT EXISTS (
+    SELECT 1 FROM portal_bookings
+    WHERE tenant_id = '10000000-0000-0000-0000-000000000001'
+      AND module_key = 'pool' AND resource_id IS NOT NULL
+      AND idempotency_key = 'integration-booking-1'
+  ) THEN
+    RAISE EXCEPTION 'Legacy booking could not be linked to a configured resource';
+  END IF;
+  BEGIN
+    INSERT INTO portal_reservation_resources
+      (tenant_id, module_key, name, created_by_sub)
+    VALUES ('20000000-0000-0000-0000-000000000002', 'pool', 'Forged tenant resource', 'integration-user-a');
+    RAISE EXCEPTION 'Reservation resource RLS accepted a cross-tenant insert';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   BEGIN
     INSERT INTO portal_cases (tenant_id, reference, title, created_by_sub)
