@@ -5,6 +5,7 @@ on:
     branches: [portal-mvp-infra]
     paths:
       - "src/Portal.Api/**"
+      - "src/Portal.Web/**"
       - "infra/mvp/task-definition-api.json"
       - ".github/workflows/portal-auth-bridge-ci.yml"
 
