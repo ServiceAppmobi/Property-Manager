@@ -68,6 +68,11 @@ export default function PortalPreview({session,onSignOut}:{session:PortalPreview
   const [bookingEnds,setBookingEnds]=useState("");
   const [bookingPartySize,setBookingPartySize]=useState("1");
   const [bookingBusy,setBookingBusy]=useState(false);
+  const [commonAreaName,setCommonAreaName]=useState("");
+  const [commonAreaDescription,setCommonAreaDescription]=useState("");
+  const [commonAreaCapacity,setCommonAreaCapacity]=useState("");
+  const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
+  const [commonAreaBusy,setCommonAreaBusy]=useState(false);
   const api=useMemo(()=>new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:session.accessToken,tenantId:session.tenantId})),[session.accessToken,session.tenantId]);
   async function refreshPortalData(){
     setApiLoading(true);setApiError(null);
@@ -90,6 +95,22 @@ export default function PortalPreview({session,onSignOut}:{session:PortalPreview
       await refreshPortalData();
     }catch(err){setApiError(err instanceof Error?err.message:"Nie udało się utworzyć rezerwacji.");}
     finally{setBookingBusy(false);}
+  }
+  async function createPortalCommonArea(e:React.FormEvent){
+    e.preventDefault();
+    if(!commonAreaName.trim())return;
+    setCommonAreaBusy(true);setApiError(null);
+    try{
+      const created=await api.createCommonArea({name:commonAreaName.trim(),description:commonAreaDescription.trim(),capacity:commonAreaCapacity?Number(commonAreaCapacity):null,requireApproval:commonAreaRequireApproval});
+      setCommonAreaName("");setCommonAreaDescription("");setCommonAreaCapacity("");setBookingFacility(created.name);
+      await refreshPortalData();
+    }catch(err){setApiError(err instanceof Error?err.message:"Nie udało się dodać zasobu.");}
+    finally{setCommonAreaBusy(false);}
+  }
+  async function togglePortalCommonArea(area:CommonAreaItem){
+    setApiError(null);
+    try{await api.updateCommonArea(area.id,{name:area.name,description:area.description,capacity:area.capacity,requireApproval:area.requireApproval,isActive:!area.isActive});await refreshPortalData();}
+    catch(err){setApiError(err instanceof Error?err.message:"Nie udało się zmienić zasobu.");}
   }
   async function changePortalBookingStatus(id:string,status:"approved"|"rejected"|"cancelled"){
     setApiError(null);
@@ -161,6 +182,17 @@ export default function PortalPreview({session,onSignOut}:{session:PortalPreview
                   <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs text-slate-500">Rezerwacje</div><div className="mt-1 text-2xl font-bold text-[#142d4d]">{bookings.length}</div></div>
                   <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs text-slate-500">Blokady terminów</div><div className="mt-1 text-2xl font-bold text-[#142d4d]">{facilityBlocks.length}</div></div>
                 </div>
+                {(session.role==="manager"||session.role==="board")&&<div className="mt-5 rounded-xl border border-slate-200 p-4">
+                  <h4 className="text-sm font-bold text-[#142d4d]">Zarządzanie zasobami wspólnymi</h4>
+                  <form onSubmit={createPortalCommonArea} className="mt-3 grid gap-3 md:grid-cols-5">
+                    <label className="text-xs text-slate-500 md:col-span-1">Nazwa zasobu<input required maxLength={120} value={commonAreaName} onChange={e=>setCommonAreaName(e.target.value)} placeholder="np. Basen" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"/></label>
+                    <label className="text-xs text-slate-500 md:col-span-2">Opis<input maxLength={500} value={commonAreaDescription} onChange={e=>setCommonAreaDescription(e.target.value)} placeholder="Opis i zasady korzystania" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"/></label>
+                    <label className="text-xs text-slate-500">Limit osób<input type="number" min="1" max="10000" value={commonAreaCapacity} onChange={e=>setCommonAreaCapacity(e.target.value)} placeholder="Bez limitu" className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"/></label>
+                    <label className="flex items-center gap-2 self-end pb-2 text-xs text-slate-600"><input type="checkbox" checked={commonAreaRequireApproval} onChange={e=>setCommonAreaRequireApproval(e.target.checked)} className="h-4 w-4 accent-[#1768c4]"/>Wymaga zatwierdzenia</label>
+                    <div className="md:col-span-5 flex justify-end"><button disabled={commonAreaBusy} className="rounded-xl bg-[#1768c4] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{commonAreaBusy?"Zapisywanie…":"Dodaj zasób"}</button></div>
+                  </form>
+                  <div className="mt-4 space-y-2">{commonAreas.length===0?<div className="rounded-xl border border-dashed border-slate-200 p-4 text-xs text-slate-500">Nie dodano jeszcze zasobów.</div>:commonAreas.map(area=><div key={area.id} className="flex flex-col gap-2 rounded-xl border border-slate-100 p-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-sm font-semibold text-[#142d4d]">{area.name}</div><div className="mt-1 text-xs text-slate-500">{area.description||"Brak opisu"} · {area.capacity?"Limit: "+area.capacity:"Bez limitu"} · {area.requireApproval?"Wymaga zatwierdzenia":"Automatyczna rezerwacja"}</div></div><button onClick={()=>void togglePortalCommonArea(area)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-blue-300">{area.isActive?"Dezaktywuj":"Aktywuj"}</button></div>)}</div>
+                </div>}
                 <form onSubmit={createPortalBooking} className="mt-5 rounded-xl border border-slate-200 p-4">
                   <h4 className="text-sm font-bold text-[#142d4d]">Nowa rezerwacja</h4>
                   <div className="mt-3 grid gap-3 md:grid-cols-4">
