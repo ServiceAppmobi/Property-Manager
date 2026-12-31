@@ -30,7 +30,7 @@ const navigation = [
   {id:"calendar",label:"Kalendarze i rezerwacje",icon:CalendarDays},
   {id:"cases",label:"Zgłoszenia / Case Management",icon:ClipboardList},
   {id:"files",label:"File Manager",icon:FileText},
-  {id:"finances",label:"Finanse / Rentowność",icon:Wallet},
+  {id:"finances",label:"Finanse i rozliczenia",icon:Wallet},
   {id:"payment-types",label:"Rodzaje wpłat",icon:CreditCard},
   {id:"tenant-payments",label:"Płatności mieszkańców",icon:CreditCard},
   {id:"advance-pay",label:"Zaliczki",icon:Zap},
