@@ -35,7 +35,7 @@ public sealed class CrmMembershipService
     private List<CrmTenantMembership> ResolveFromCrm(string cognitoSubject)
     {
         if (string.IsNullOrWhiteSpace(cognitoSubject) ||
-            !cognitoSubject.Contains('@', StringComparison.Ordinal))
+            !cognitoSubject.Contains('@'))
             return [];
 
         using var service = new ServiceClient(_connectionString);
