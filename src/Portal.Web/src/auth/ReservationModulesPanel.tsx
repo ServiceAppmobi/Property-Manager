@@ -6,6 +6,41 @@ import {
 } from "../api/reservationApi";
 import { getPortalAccessToken, type PortalIdentity, type PortalMembership } from "./cognito";
 
+function localDateTimeToUtc(value:string,timeZone:string):string {
+  const match=/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(value);
+  if(!match) throw new Error("Podaj prawidłową datę i godzinę rezerwacji.");
+  const [year,month,day,hour,minute]=match.slice(1).map(Number);
+  const target=Date.UTC(year,month-1,day,hour,minute);
+  const date=new Date(target);
+  if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day||hour>23||minute>59)
+    throw new Error("Podana data lub godzina jest nieprawidłowa.");
+  let formatter:Intl.DateTimeFormat;
+  try {
+    formatter=new Intl.DateTimeFormat("en-GB",{timeZone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  } catch {
+    throw new Error("Moduł ma nieprawidłową strefę czasową IANA. Popraw ustawienia przed rezerwacją.");
+  }
+  const formatKey=(instant:number)=> {
+    const parts=formatter.formatToParts(new Date(instant));
+    const get=(key:string)=>parts.find(part=>part.type===key)?.value??"";
+    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+  };
+  const expected=`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}`;
+  const candidates=new Set<number>();
+  // Collect offsets around the requested wall time, then validate each candidate.
+  for(let delta=-36;delta<=36;delta+=0.5){
+    const sample=target+delta*3600000;
+    const parts=formatter.formatToParts(new Date(sample));
+    const get=(key:string)=>Number(parts.find(part=>part.type===key)?.value);
+    const localAsUtc=Date.UTC(get("year"),get("month")-1,get("day"),get("hour"),get("minute"));
+    const candidate=target-(localAsUtc-sample);
+    if(formatKey(candidate)===expected)candidates.add(candidate);
+  }
+  if(candidates.size===0) throw new Error("Ta godzina nie istnieje w lokalnej strefie czasowej z powodu zmiany czasu. Wybierz inną godzinę.");
+  if(candidates.size>1) throw new Error("Ta godzina występuje dwukrotnie podczas zmiany czasu. Wybierz jednoznaczną godzinę.");
+  return new Date([...candidates][0]).toISOString();
+}
+
 const MODULE_LABELS: Record<ReservationModuleKey,string> = {
   pool:"Pool", gym:"Gym", ev_charger:"EV Charger", guest_parking:"Guest Parking",
   spa_sauna:"Spa & Sauna", courts_fields:"Courts & Fields", community_hall:"Community Hall",
@@ -48,6 +83,12 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const [rescheduleEnd,setRescheduleEnd]=useState("");
   const [reschedulePartySize,setReschedulePartySize]=useState("1");
   const [rescheduleReason,setRescheduleReason]=useState("");
+  const [bookingResourceId,setBookingResourceId]=useState("");
+  const [bookingStartsLocal,setBookingStartsLocal]=useState("");
+  const [bookingEndsLocal,setBookingEndsLocal]=useState("");
+  const [bookingPartySize,setBookingPartySize]=useState("1");
+  const [bookingSaving,setBookingSaving]=useState(false);
+  const [bookingIdempotencyKey,setBookingIdempotencyKey]=useState(()=>crypto.randomUUID());
 
   const client=useMemo(()=>new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>getPortalAccessToken()),[membership.tenantId]);
   const selectedModule=catalog.find(x=>x.key===moduleKey);
@@ -55,6 +96,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const moduleEnabled=selectedSetting?.enabled??false;
   const canManageModules=membership.role==="manager"||membership.role==="board";
   const canManageAvailability=canManageModules||membership.role==="security";
+  const canCreateBookings=membership.role==="manager"||membership.role==="board"||membership.role==="resident";
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
     try {
@@ -151,6 +193,27 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     catch(e){setError(e instanceof ReservationApiError?e.message:"Nie udało się zmienić statusu rezerwacji.");}
   }
 
+  async function createBooking(e:React.FormEvent){
+    e.preventDefault();setError(null);setMessage(null);
+    if(!selectedSetting?.enabled){setError("Ten moduł nie jest aktywny w wybranej wspólnocie.");return;}
+    if(!selectedSetting.timeZoneId){setError("Najpierw skonfiguruj strefę czasową modułu.");return;}
+    const resource=resources.find(item=>item.id===bookingResourceId&&item.active);
+    if(!resource){setError("Wybierz aktywny zasób.");return;}
+    const partySize=Number(bookingPartySize);
+    if(!Number.isInteger(partySize)||partySize<1||partySize>10000){setError("Liczba osób musi być liczbą całkowitą większą od zera.");return;}
+    try{
+      const startsAt=localDateTimeToUtc(bookingStartsLocal,selectedSetting.timeZoneId);
+      const endsAt=localDateTimeToUtc(bookingEndsLocal,selectedSetting.timeZoneId);
+      if(new Date(endsAt).getTime()<=new Date(startsAt).getTime())throw new Error("Termin zakończenia musi być późniejszy niż rozpoczęcia.");
+      setBookingSaving(true);
+      const result=await client.createReservation({resourceId:resource.id,startsAt,endsAt,partySize,idempotencyKey:bookingIdempotencyKey});
+      setMessage(`Rezerwacja została przyjęta przez API. Status: ${result.status}.`);
+      setBookingStartsLocal("");setBookingEndsLocal("");setBookingPartySize("1");setBookingIdempotencyKey(crypto.randomUUID());
+      await load();
+    }catch(e){setError(e instanceof ReservationApiError?e.message:e instanceof Error?e.message:"Nie udało się utworzyć rezerwacji.");}
+    finally{setBookingSaving(false);}
+  }
+
   return <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><p className="text-xs font-semibold tracking-wide text-blue-700">MODUŁY REZERWACJI</p><h2 className="mt-1 text-lg font-bold text-slate-900">Obiekty, dostępność i kalendarze</h2><p className="mt-1 text-xs text-slate-500">Dane są pobierane z dedykowanego API Portalu po ponownej weryfikacji członkostwa w CRM.</p></div>
@@ -209,6 +272,17 @@ export default function ReservationModulesPanel({ membership, identity }:{member
         <label className="text-xs sm:col-span-2">Zatwierdzanie rezerwacji<select value={requiresApproval} onChange={e=>setRequiresApproval(e.target.value)} required className="input mt-1"><option value="">Wybierz ustawienie</option><option value="yes">Wymagaj zatwierdzenia</option><option value="no">Nie wymagaj zatwierdzenia</option></select></label>
         <label className="text-xs sm:col-span-2">Godziny otwarcia — JSON (wprowadź rzeczywiste godziny wspólnoty)<textarea rows={5} value={operatingHours} onChange={e=>setOperatingHours(e.target.value)} className="input mt-1 font-mono text-xs"/></label>
         <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Zapisz zasób i politykę</button>
+      </form>}
+      {canCreateBookings&&<form onSubmit={createBooking} className="mt-4 grid gap-2 rounded-xl border border-blue-200 bg-blue-50/50 p-3 sm:grid-cols-2">
+        <b className="text-sm sm:col-span-2">Nowa rezerwacja</b>
+        {!moduleEnabled&&<p className="text-xs text-slate-600 sm:col-span-2">Najpierw aktywuj i skonfiguruj ten moduł.</p>}
+        {moduleEnabled&&!selectedSetting?.timeZoneId&&<p className="text-xs text-amber-800 sm:col-span-2">Brak strefy czasowej modułu. Zarządca musi ją skonfigurować przed przyjmowaniem rezerwacji.</p>}
+        <label className="text-xs sm:col-span-2">Zasób<select value={bookingResourceId} onChange={e=>setBookingResourceId(e.target.value)} required className="input mt-1"><option value="">Wybierz zasób</option>{resources.filter(resource=>resource.active).map(resource=><option key={resource.id} value={resource.id}>{resource.name}</option>)}</select></label>
+        <label className="text-xs">Od — czas wspólnoty<input type="datetime-local" value={bookingStartsLocal} onChange={e=>setBookingStartsLocal(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs">Do — czas wspólnoty<input type="datetime-local" value={bookingEndsLocal} onChange={e=>setBookingEndsLocal(e.target.value)} required className="input mt-1"/></label>
+        <label className="text-xs">Liczba osób<input type="number" min="1" max="10000" value={bookingPartySize} onChange={e=>setBookingPartySize(e.target.value)} required className="input mt-1"/></label>
+        <p className="self-end text-xs text-slate-500">Strefa czasowa: {selectedSetting?.timeZoneId||"nie skonfigurowano"}</p>
+        <button type="submit" disabled={bookingSaving||!moduleEnabled||!selectedSetting?.timeZoneId||!bookingResourceId||!bookingStartsLocal||!bookingEndsLocal} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 sm:col-span-2">{bookingSaving?"Wysyłanie…":"Wyślij rezerwację"}</button>
       </form>}
       <div className="mt-4 border-t pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">Kalendarz dostępności — 7 dni</b><div className="flex gap-2"><button type="button" onClick={()=>setFrom(d=>new Date(d.getTime()-7*86400000))} className="rounded border px-2 py-1 text-xs">Poprzedni</button><button type="button" onClick={()=>setFrom(new Date())} className="rounded border px-2 py-1 text-xs">Dzisiaj</button><button type="button" onClick={()=>setFrom(d=>new Date(d.getTime()+7*86400000))} className="rounded border px-2 py-1 text-xs">Następny</button></div></div>
