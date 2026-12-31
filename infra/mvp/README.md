@@ -25,7 +25,7 @@ Do not modify the mobile ECS service, mobile task definition, mobile ECR reposit
 
 The current branch includes a standalone Cognito/PostgreSQL prototype. Booking and facility-block functionality is in the Portal ownership domain, but common-area configuration, complete calendar workflows, authorization and auditability still require verification. Local cases, announcements, proposals, votes and CRM-like memberships are not substitutes for CRM-owned workflows. Do not deploy the current prototype as production until the scope and security audit is complete.
 
-No AWS resources have been created or changed by this workstream. CloudFormation files are drafts; validation is not deployment approval.
+**Deployment status (31 December 2026):** owner-approved Portal infrastructure is deployed in `eu-west-2`. The dedicated private network, PostgreSQL RDS, Cognito User Pool, ECR/Fargate API, separate HTTPS ALB and `portal-api.serviceapp.mobi` endpoint are live. The API `/health/ready` target is healthy. The Premium Blue UI is published under `/portal/` and its CloudFront invalidation completed. The deployment does not change mobile services, mobile SQL Server, existing mobile ALB routing or the public website root.
 
 ## Work sequence
 
@@ -35,7 +35,7 @@ No AWS resources have been created or changed by this workstream. CloudFormation
 4. **Defer data integration** — no Dataverse API or direct SharePoint work in this phase. Do not claim prototype/demo records are live CRM data.
 5. **Keep storage boundaries** — PostgreSQL stores only Portal-owned operational data, never a shadow CRM.
 6. **Test security and behavior** — tenant isolation, authorization, overlap/concurrency rules and audit history.
-7. **Infrastructure approval and deployment** — only after the design and security gates are settled and separate explicit approval is given.
+7. **Infrastructure approval and deployment** — initial production infrastructure was explicitly approved and deployed on 31 December 2026. Any further production changes, scaling or routing changes still require explicit approval.
 
 ## Acceptance criteria
 
@@ -52,3 +52,4 @@ Historical CRM clues extracted from SharePoint are recorded in [legacy model evi
 ## CRM boundary
 
 See [Dynamics integration contract](dynamics-integration-contract.md) and [API ownership audit](api-ownership-audit.md). CRM owns CRM-defined business domains; Portal owns common areas and the complete reservation/calendar domain. Dataverse integration is deferred.
+\n\n## Current production release gates\n\n- Dynamics CRM/Dataverse read integration must supply authoritative community memberships, roles and module configuration before real accounts can enter the Portal. The UI fails closed when no membership is returned.\n- Initial administrator and resident accounts have not been provisioned.\n- Microsoft 365 Exchange Online email and Twilio SMS/WhatsApp notifications are not yet connected to this Portal API.\n- Initial footprint is one Fargate task and single-AZ PostgreSQL. Review HA, scaling, RTO/RPO and capacity before first-customer rollout.\n
