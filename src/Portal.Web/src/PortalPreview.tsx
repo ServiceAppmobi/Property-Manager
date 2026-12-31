@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
-  LayoutDashboard, Wallet, Building2, Users, CalendarDays, ClipboardList,
+  LayoutDashboard, Wallet, Building2, Users, CalendarDays, ClipboardList, CreditCard,
   MessageSquare, Megaphone, Vote, FileText, Settings, Waves, Dumbbell,
   Zap, CarFront, Sparkles, Trophy, UsersRound, Flame, BriefcaseBusiness,
   DoorOpen, Search, Bell, ChevronDown, Plus, ArrowUpRight, Clock3,
@@ -23,14 +23,27 @@ const modules:ModuleItem[] = [
 const navigation = [
   {id:"dashboard",label:"Pulpit",icon:LayoutDashboard},
   {id:"profitability",label:"Rentowność",icon:Wallet},
-  {id:"communities",label:"Wspólnoty",icon:Building2},
-  {id:"residents",label:"Mieszkańcy",icon:Users},
+  {id:"communities",label:"Wspólnoty / Accounts",icon:Building2},
+  {id:"residents",label:"Mieszkańcy / Contacts",icon:Users},
   {id:"calendar",label:"Kalendarze i rezerwacje",icon:CalendarDays},
-  {id:"cases",label:"Zgłoszenia",icon:ClipboardList},
-  {id:"messages",label:"Wiadomości",icon:MessageSquare},
+  {id:"cases",label:"Zgłoszenia / Case Management",icon:ClipboardList},
+  {id:"files",label:"File Manager",icon:FileText},
+  {id:"finances",label:"Finanse / Rentowność",icon:Wallet},
+  {id:"payment-types",label:"Rodzaje wpłat",icon:CreditCard},
+  {id:"tenant-payments",label:"Płatności mieszkańców",icon:CreditCard},
+  {id:"advance-pay",label:"Zaliczki",icon:Zap},
+  {id:"messages",label:"Wiadomości / Chat",icon:MessageSquare},
   {id:"announcements",label:"Ogłoszenia",icon:Megaphone},
+  {id:"information",label:"Informacje",icon:CircleHelp},
   {id:"voting",label:"Głosowania",icon:Vote},
-  {id:"documents",label:"Dokumenty",icon:FileText}
+  {id:"security",label:"Security",icon:ShieldCheck},
+  {id:"ai-reception",label:"Recepcjonistka AI",icon:Sparkles},
+  {id:"services",label:"Usługi / Order Service",icon:BriefcaseBusiness},
+  {id:"signatures",label:"Podpisy / Dokumenty",icon:FileText},
+  {id:"video",label:"Wideokonferencje",icon:UsersRound},
+  {id:"pricing",label:"Pricing",icon:Wallet},
+  {id:"audit",label:"Audit Trail",icon:ClipboardList},
+  {id:"settings",label:"Ustawienia",icon:Settings}
 ];
 const money = new Intl.NumberFormat("pl-PL",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 export default function PortalPreview(){
