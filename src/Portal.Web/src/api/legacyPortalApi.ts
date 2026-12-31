@@ -23,6 +23,22 @@ export interface LegacyCrmAccountsResponse {
   accounts: LegacyCrmAccount[];
 }
 
+
+export interface PortalBillingStatus {
+  billingStatus: string;
+  accessMode: "full" | "billing_only";
+  trialStartedAt: string;
+  trialEndsAt: string;
+  remainingDays: number;
+  reminder: "none" | "seven_days" | "one_day" | "expired";
+  canStartTrialWithoutPaymentMethod: boolean;
+  mustOfferCardPayment: boolean;
+}
+
+export interface PortalBillingCheckoutSession {
+  checkoutUrl: string;
+}
+
 export class LegacyPortalApiError extends Error {
   constructor(
     public readonly status: number,
@@ -138,6 +154,20 @@ export class LegacyPortalApiClient {
     return this.request<T>("/api/portal/account-state", {
       method: "POST",
       body: JSON.stringify({ accountId, entries }),
+    });
+  }
+
+
+  getBillingStatus(accountId: string): Promise<PortalBillingStatus> {
+    if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
+    return this.request<PortalBillingStatus>(`/api/billing/status?accountId=${encodeURIComponent(accountId)}`);
+  }
+
+  createBillingCheckoutSession(accountId: string): Promise<PortalBillingCheckoutSession> {
+    if (!accountId.trim()) throw new Error("Brak wybranego identyfikatora konta CRM.");
+    return this.request<PortalBillingCheckoutSession>("/api/billing/checkout", {
+      method: "POST",
+      body: JSON.stringify({ accountId }),
     });
   }
 
