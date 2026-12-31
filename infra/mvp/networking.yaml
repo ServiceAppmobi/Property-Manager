@@ -54,8 +54,8 @@ Parameters:
     Description: Non-overlapping private subnet CIDR in the existing VPC.
   AlbSecurityGroupId:
     Type: AWS::EC2::SecurityGroup::Id
-    Default: sg-0b306dcfc9eff5082
-    Description: Existing ALB security group; referenced only, never modified.
+    Default: sg-091ede7e33a14722c
+    Description: Dedicated Portal API ALB security group; referenced only, never modified.
   ApplicationPort:
     Type: Number
     MinValue: 1
