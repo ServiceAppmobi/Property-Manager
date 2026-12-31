@@ -45,3 +45,10 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
   return { username: user.username, sub: user.userId, accessToken: token, memberships: await response.json() };
 }
 export async function portalSignOut() { await signOut(); }
+
+export async function getPortalAccessToken(): Promise<string> {
+  const session = await fetchAuthSession();
+  const token = session.tokens?.accessToken?.toString();
+  if (!token) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
+  return token;
+}
