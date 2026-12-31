@@ -25,7 +25,7 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     var selected = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["contact"] = ["emailaddress1", "middlename", "statuscode", "parentcustomerid", "new_stanowisko", "new_wsplnota1"],
-        ["account"] = ["name", "address1_country", "new_iczonekzarzadu", "new_iiczlonekzarzdu", "new_iiiczlonekzarzdu", "new_ivczlonekzarzdu", "new_vczonekzarzdu", "new_viczlonekzarzdu", "new_viiczlonekzarzdu", "new_viiiczlonekzarzdu", "new_viiiczlonekzarzdu", "new_ixczonekzarzdu"],
+        ["account"] = ["name", "address1_country", "new_iczlonekzarzadu", "new_iiczlonekzarzdu", "new_iiiczonekzarzdu", "new_ivczonekzarzdu", "new_vczonekzarzdu", "new_viczonekzarzdu", "new_viiczonekzarzdu", "new_viiiczonekzarzdu", "new_ixczonekzarzdu"],
         ["new_lokal"] = ["new_name", "new_wsplnota", "new_najemca1", "new_wasciciel", "new_wlasciciel2"]
     };
     var report = new Dictionary<string, object>();
