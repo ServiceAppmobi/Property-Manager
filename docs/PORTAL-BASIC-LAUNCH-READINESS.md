@@ -22,6 +22,17 @@ The public site root and existing production Portal runtime must remain unchange
 - API CI, Web CI, and Portal Premium Blue workflow all passed for commit `09f540a1304cf450f60a0bc3e70123cddaa23523`. API CI includes .NET build, PostgreSQL RLS isolation tests, schema migration tests, and runtime-role tests.
 - The active production UI entry point remains the legacy CRM-cookie shell. Cognito PortalGate is not the active runtime.
 
+## Confirmed Basic trial behavior (31 December 2026)
+
+- Trial starts automatically from the trusted Dynamics CRM community creation timestamp and lasts 30 days.
+- No card or payment method is required to start or use the trial.
+- Show a warning popup at seven days remaining and a final warning at one day remaining, with the exact expiry timestamp and a card-payment action.
+- When the trial expires without a Stripe-confirmed active paid subscription, suspend all Portal business functions. Keep only billing/payment, invoice history, session recovery and support available.
+- A successful browser redirect from Stripe is not proof of payment; restore access only after a verified webhook/reconciliation.
+- Preserve community data during suspension.
+
+The frontend warning UI and a pure backend trial policy are implemented in draft PRs. End-to-end operation is still blocked because the authenticated billing-status and Checkout routes, CRM session/tenant authorization, Stripe subscription creation, signed webhook processing and server-side billing-only enforcement are not yet implemented.
+
 ## Critical blockers before Basic launch
 
 ### 1. Identity and CRM authorization — BLOCKER
