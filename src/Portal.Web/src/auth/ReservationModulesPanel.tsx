@@ -53,6 +53,8 @@ export default function ReservationModulesPanel({ membership, identity }:{member
   const selectedModule=catalog.find(x=>x.key===moduleKey);
   const selectedSetting=configured.find(x=>x.moduleKey===moduleKey);
   const moduleEnabled=selectedSetting?.enabled??false;
+  const canManageModules=membership.role==="manager"||membership.role==="board";
+  const canManageAvailability=canManageModules||membership.role==="security";
   const load=useCallback(async()=>{
     setLoading(true);setError(null);
     try {
@@ -163,10 +165,10 @@ export default function ReservationModulesPanel({ membership, identity }:{member
     </div>
     <div className="mt-4 rounded-xl border border-slate-200 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{MODULE_LABELS[moduleKey]}</h3><p className="text-xs text-slate-500">{selectedModule?.resourceUnit??"Zasoby i rezerwacje"}</p></div><div className="flex gap-2">
-        {selectedSetting&&<button type="button" onClick={()=>void saveModuleSettings(!moduleEnabled)} className="rounded-lg border px-3 py-2 text-xs">{moduleEnabled?"Wyłącz moduł":"Włącz moduł"}</button>}
-        <button type="button" onClick={()=>setShowResource(v=>!v)} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">{showResource?"Zamknij formularz":"Dodaj zasób"}</button>
+        {canManageModules&&selectedSetting&&<button type="button" onClick={()=>void saveModuleSettings(!moduleEnabled)} className="rounded-lg border px-3 py-2 text-xs">{moduleEnabled?"Wyłącz moduł":"Włącz moduł"}</button>}
+        {canManageModules&&<button type="button" onClick={()=>setShowResource(v=>!v)} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">{showResource?"Zamknij formularz":"Dodaj zasób"}</button>}
       </div></div>
-      {selectedSetting&&<form onSubmit={e=>{e.preventDefault();void saveModuleSettings(moduleEnabled);}} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+      {canManageModules&&selectedSetting&&<form onSubmit={e=>{e.preventDefault();void saveModuleSettings(moduleEnabled);}} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
         <b className="text-sm sm:col-span-2">Polityka modułu</b>
         <label className="text-xs">Strefa czasowa IANA<input value={timeZone} onChange={e=>setTimeZone(e.target.value)} required className="input mt-1"/></label>
         <label className="text-xs">Horyzont rezerwacji (dni)<input type="number" min="1" value={horizonDays} onChange={e=>setHorizonDays(e.target.value)} required className="input mt-1"/></label>
@@ -181,18 +183,18 @@ export default function ReservationModulesPanel({ membership, identity }:{member
           <div className="flex items-start justify-between gap-2"><b>{resource.name}</b><span className={resource.active?"text-blue-700":"text-slate-500"}>{resource.active?"Aktywny":"Nieaktywny"}</span></div>
           {resource.description&&<p className="mt-1 text-xs text-slate-600">{resource.description}</p>}
           <p className="mt-2 text-xs text-slate-500">Pojemność: {resource.capacity} · Slot: {resource.slotDurationMinutes} min · Maks.: {resource.maximumReservationMinutes} min</p>
-          <button type="button" onClick={()=>client.updateResource(moduleKey,resource.id,{name:resource.name,description:resource.description,capacity:resource.capacity,active:!resource.active}).then(load).catch(e=>setError(e instanceof Error?e.message:"Nie udało się zmienić zasobu."))} className="mt-2 text-xs text-blue-700 underline">{resource.active?"Dezaktywuj":"Aktywuj"}</button>
+          {canManageModules&&<><button type="button" onClick={()=>client.updateResource(moduleKey,resource.id,{name:resource.name,description:resource.description,capacity:resource.capacity,active:!resource.active}).then(load).catch(e=>setError(e instanceof Error?e.message:"Nie udało się zmienić zasobu."))} className="mt-2 text-xs text-blue-700 underline">{resource.active?"Dezaktywuj":"Aktywuj"}</button>
           <button type="button" onClick={()=>{setEditingResourceId(resource.id);setEditName(resource.name);setEditDescription(resource.description??"");setEditActive(resource.active);}} className="ml-3 mt-2 text-xs text-blue-700 underline">Edytuj</button>
           {editingResourceId===resource.id&&<form onSubmit={e=>void saveResourceEdit(e,resource)} className="mt-3 grid gap-2 border-t pt-2">
             <input value={editName} onChange={e=>setEditName(e.target.value)} required maxLength={200} className="input" aria-label="Nazwa zasobu"/>
             <input value={editDescription} onChange={e=>setEditDescription(e.target.value)} maxLength={2000} className="input" aria-label="Opis zasobu"/>
             <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={editActive} onChange={e=>setEditActive(e.target.checked)}/> Zasób aktywny</label>
             <div className="flex gap-2"><button type="submit" className="rounded bg-blue-700 px-3 py-1 text-xs text-white">Zapisz</button><button type="button" onClick={()=>setEditingResourceId(null)} className="rounded border px-3 py-1 text-xs">Anuluj</button></div>
-          </form>}
+          </form>}</>}
         </article>)}
         {!resources.length&&<p className="text-xs text-slate-500 sm:col-span-2">Brak zasobów skonfigurowanych dla tego modułu.</p>}
       </div>
-      {showResource&&<form onSubmit={createResource} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
+      {canManageModules&&showResource&&<form onSubmit={createResource} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
         <b className="text-sm sm:col-span-2">Konfiguracja zasobu i zasad rezerwacji</b>
         <input value={name} onChange={e=>setName(e.target.value)} required maxLength={200} placeholder="Nazwa zasobu" className="input"/>
         <input value={description} onChange={e=>setDescription(e.target.value)} maxLength={2000} placeholder="Opis (opcjonalnie)" className="input"/>
@@ -212,7 +214,7 @@ export default function ReservationModulesPanel({ membership, identity }:{member
         <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">Kalendarz dostępności — 7 dni</b><div className="flex gap-2"><button type="button" onClick={()=>setFrom(d=>new Date(d.getTime()-7*86400000))} className="rounded border px-2 py-1 text-xs">Poprzedni</button><button type="button" onClick={()=>setFrom(new Date())} className="rounded border px-2 py-1 text-xs">Dzisiaj</button><button type="button" onClick={()=>setFrom(d=>new Date(d.getTime()+7*86400000))} className="rounded border px-2 py-1 text-xs">Następny</button></div></div>
         {calendar&&<div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{calendar.reservations.map(item=><article key={item.id} className="rounded-lg border p-3 text-xs">
           <b>{calendar.resources.find(r=>r.id===item.resourceId)?.name??"Zasób"}</b><p className="mt-1">{new Date(item.startsAt).toLocaleString()} – {new Date(item.endsAt).toLocaleTimeString()}</p><p className="mt-1">Status: {item.status} · osób: {item.partySize}</p>
-          <div className="mt-2 flex flex-wrap gap-2">{item.status==="requested"&&<><button onClick={()=>void decide(item.id,"approve")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>void decide(item.id,"reject")} className="text-red-700 underline">Odrzuć</button></>}{["requested","confirmed"].includes(item.status)&&<button onClick={()=>void decide(item.id,"cancel")} className="text-red-700 underline">Anuluj</button>}{item.status==="confirmed"&&<button onClick={()=>void decide(item.id,"complete")} className="text-blue-700 underline">Zakończ</button>}</div>
+          <div className="mt-2 flex flex-wrap gap-2">{canManageAvailability&&item.status==="requested"&&<><button onClick={()=>void decide(item.id,"approve")} className="text-blue-700 underline">Zatwierdź</button><button onClick={()=>void decide(item.id,"reject")} className="text-red-700 underline">Odrzuć</button></>}{canManageModules&&["requested","confirmed"].includes(item.status)&&<button onClick={()=>void decide(item.id,"cancel")} className="text-red-700 underline">Anuluj</button>}{canManageModules&&item.status==="confirmed"&&<button onClick={()=>void decide(item.id,"complete")} className="text-blue-700 underline">Zakończ</button>}</div>
           {item.status==="requested"&&<><button type="button" onClick={()=>{setReschedulingId(item.id);setRescheduleStart(new Date(item.startsAt).toISOString().slice(0,16));setRescheduleEnd(new Date(item.endsAt).toISOString().slice(0,16));setReschedulePartySize(String(item.partySize));setRescheduleReason("");}} className="mt-2 text-blue-700 underline">Zmień termin</button>
           {reschedulingId===item.id&&<form onSubmit={e=>void saveReschedule(e,item.id)} className="mt-2 grid gap-2 border-t pt-2 sm:grid-cols-2">
             <label>Od<input type="datetime-local" value={rescheduleStart} onChange={e=>setRescheduleStart(e.target.value)} required className="input mt-1"/></label>
@@ -222,15 +224,15 @@ export default function ReservationModulesPanel({ membership, identity }:{member
             <div className="flex gap-2 sm:col-span-2"><button type="submit" className="rounded bg-blue-700 px-3 py-1 text-xs text-white">Zapisz termin</button><button type="button" onClick={()=>setReschedulingId(null)} className="rounded border px-3 py-1 text-xs">Anuluj</button></div>
           </form>}</>}
         </article>)}{!calendar.reservations.length&&<p className="text-xs text-slate-500">Brak rezerwacji w wybranym okresie.</p>}</div>}
-        <form onSubmit={addBlock} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+        {canManageAvailability&&<form onSubmit={addBlock} className="mt-3 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
           <b className="text-xs sm:col-span-2">Blokada dostępności / zamknięcie techniczne</b>
           <select value={blockResourceId} onChange={e=>setBlockResourceId(e.target.value)} required className="input"><option value="">Wybierz zasób</option>{resources.filter(r=>r.active).map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select>
           <input value={blockReason} onChange={e=>setBlockReason(e.target.value)} required maxLength={500} placeholder="Powód blokady" className="input"/>
           <label className="text-xs">Od<input type="datetime-local" value={blockStart} onChange={e=>setBlockStart(e.target.value)} required className="input mt-1"/></label>
           <label className="text-xs">Do<input type="datetime-local" value={blockEnd} onChange={e=>setBlockEnd(e.target.value)} required className="input mt-1"/></label>
           <button type="submit" className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white sm:col-span-2">Zapisz blokadę</button>
-        </form>
-        {calendar?.blocks.map(block=><div key={block.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><span>{calendar.resources.find(r=>r.id===block.resourceId)?.name??"Zasób"} · {block.reason} · {new Date(block.startsAt).toLocaleString()}</span><button type="button" onClick={()=>client.deleteAvailabilityBlock(moduleKey,block.id).then(load).catch(e=>setError(e instanceof Error?e.message:"Nie udało się usunąć blokady."))} className="text-red-700 underline">Usuń blokadę</button></div>)}
+        </form>}
+        {calendar?.blocks.map(block=><div key={block.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"><span>{calendar.resources.find(r=>r.id===block.resourceId)?.name??"Zasób"} · {block.reason} · {new Date(block.startsAt).toLocaleString()}</span>{canManageAvailability&&<button type="button" onClick={()=>client.deleteAvailabilityBlock(moduleKey,block.id).then(load).catch(e=>setError(e instanceof Error?e.message:"Nie udało się usunąć blokady."))} className="text-red-700 underline">Usuń blokadę</button>}</div>)}
       </div>
     </div>
   </section>;
