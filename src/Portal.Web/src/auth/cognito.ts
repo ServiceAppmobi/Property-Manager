@@ -1,5 +1,3 @@
-import type { PortalMembership } from "./cognito-types";
-
 const apiBaseUrl = import.meta.env.VITE_PORTAL_API_BASE_URL;
 const sessionKey = "serviceapp_portal_legacy_session";
 
