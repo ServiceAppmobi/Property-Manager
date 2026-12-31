@@ -1,0 +1,45 @@
+{
+  "family": "portal-premium-blue-migrator",
+  "taskRoleArn": "arn:aws:iam::214205820001:role/portal-premium-blue-api-compute-PortalTaskRole-L7yVBrXTVLbp",
+  "executionRoleArn": "arn:aws:iam::214205820001:role/PortalApi-Migration-Execution",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "containerDefinitions": [
+    {
+      "name": "PortalMigrator",
+      "image": "IMAGE_URI",
+      "essential": true,
+      "command": [
+        "dotnet",
+        "Portal.Api.dll",
+        "--migrate"
+      ],
+      "secrets": [
+        {
+          "name": "PORTAL_DB_MIGRATION_CONNECTION",
+          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:portal-premium-blue/migration-config-BtdxZW:connectionString::"
+        },
+        {
+          "name": "PORTAL_DB_APP_PASSWORD",
+          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:portal-premium-blue/migration-config-BtdxZW:appPassword::"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/portal-premium-blue-api-compute/portal-api",
+          "awslogs-region": "eu-west-2",
+          "awslogs-stream-prefix": "migrate"
+        }
+      }
+    }
+  ]
+}
