@@ -72,7 +72,7 @@ The existing branch contains local PostgreSQL tenant/membership, case, announcem
 - AWS region: `eu-west-2`.
 - Keep the existing mobile ECS service, task definition, ECR repository, SQL Server, mobile API, Stripe integration, iOS and Android untouched.
 - Do not change existing ALB default action, mobile host rules, listeners, security groups or CloudFront distribution as part of this design.
-- Any future Portal infrastructure requires separate approval. No resource provisioning or production routing is authorized by this document.
+- The initial Portal infrastructure was provisioned after explicit owner approval on 31 December 2026. It uses a dedicated Portal ALB and DNS endpoint; existing mobile ALB listeners, target groups and routing remain untouched. Any further production infrastructure or routing changes require separate approval.
 - Do not create a Canadian backend or use Canadian infrastructure.
 
 ## Release gates
