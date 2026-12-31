@@ -15,6 +15,7 @@ public sealed class LegacyAuthService
     private readonly IHttpClientFactory _clients;
     private readonly IMemoryCache _cache;
     private readonly string _baseUrl;
+    private readonly string? _apiKey;
 
     public LegacyAuthService(IHttpClientFactory clients, IMemoryCache cache, IConfiguration configuration)
     {
@@ -22,6 +23,7 @@ public sealed class LegacyAuthService
         _cache = cache;
         _baseUrl = configuration["LEGACY_AUTH_API_BASE_URL"]?.TrimEnd('/')
             ?? throw new InvalidOperationException("LEGACY_AUTH_API_BASE_URL is not configured.");
+        _apiKey = configuration["LEGACY_AUTH_API_KEY"];
         if (!Uri.TryCreate(_baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Legacy authentication API must use an HTTPS URL.");
     }
@@ -32,6 +34,9 @@ public sealed class LegacyAuthService
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             return null;
 
+        if (string.IsNullOrWhiteSpace(_apiKey))
+            throw new InvalidOperationException("LEGACY_AUTH_API_KEY is required by the existing ServiceApp WebService.");
+
         var client = _clients.CreateClient("LegacyAuth");
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/api/Account/Token")
         {
@@ -39,6 +44,7 @@ public sealed class LegacyAuthService
                 JsonSerializer.Serialize(new { Email = email.Trim(), Password = password }),
                 Encoding.UTF8, "application/json")
         };
+        request.Headers.Add("Api-Key", _apiKey);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) return null;
 
@@ -54,6 +60,8 @@ public sealed class LegacyAuthService
     // Re-check the legacy WebService frequently so disabled or expired accounts lose Portal access promptly.
     public async Task<LegacyUserProfile?> ValidateAndGetProfileAsync(string accessToken, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(_apiKey))
+            throw new InvalidOperationException("LEGACY_AUTH_API_KEY is required by the existing ServiceApp WebService.");
         if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 8192) return null;
         var cacheKey = "legacy-profile:" + Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(accessToken)));
@@ -62,6 +70,7 @@ public sealed class LegacyAuthService
         var client = _clients.CreateClient("LegacyAuth");
         using var request = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/api/Account/GetUserData");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Headers.Add("Api-Key", _apiKey);
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) return null;
 
