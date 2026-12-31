@@ -151,7 +151,7 @@ Resources:
       Port: !Ref ApplicationPort
       HealthCheckEnabled: true
       HealthCheckProtocol: HTTP
-      HealthCheckPort: traffic
+      HealthCheckPort: traffic-port
       HealthCheckPath: !Ref HealthCheckPath
       Matcher:
         HttpCode: '200-399'
