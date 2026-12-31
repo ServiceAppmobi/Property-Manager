@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.Crm.Sdk.Messages;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -74,7 +73,7 @@ app.MapGet("/health/crm", () =>
         var crmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
         using var service = new ServiceClient(crmConnection);
         if (!service.IsReady) return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-        _ = service.Execute(new WhoAmIRequest());
+        _ = service.Execute(new Microsoft.Crm.Sdk.Messages.WhoAmIRequest());
         return Results.Ok(new { status = "connected" });
     }
     catch
