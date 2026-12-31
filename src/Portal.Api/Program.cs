@@ -3,6 +3,12 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
+if (args.Contains("--migrate", StringComparer.Ordinal))
+{
+    await RunPortalMigrations();
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
@@ -1248,6 +1254,93 @@ api.MapDelete("/facility-blocks/{blockId:guid}", async (
 });
 
 app.Run();
+ 
+static async Task RunPortalMigrations()
+{
+    var migrationConnectionString = RequiredEnvironment("PORTAL_DB_MIGRATION_CONNECTION");
+    var appPassword = RequiredEnvironment("PORTAL_DB_APP_PASSWORD");
+    var connectionStringBuilder = new NpgsqlConnectionStringBuilder(migrationConnectionString);
+    var databaseName = connectionStringBuilder.Database;
+    if (string.IsNullOrWhiteSpace(databaseName))
+        throw new InvalidOperationException("The migration connection must specify a database name.");
+
+    await using var connection = new NpgsqlConnection(migrationConnectionString);
+    await connection.OpenAsync();
+
+    await using (var createRoleSql = new NpgsqlCommand("""
+        SELECT format('CREATE ROLE portal_app LOGIN PASSWORD %L', @password)
+        WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'portal_app')
+        """, connection))
+    {
+        createRoleSql.Parameters.AddWithValue("password", appPassword);
+        var sql = (string?)await createRoleSql.ExecuteScalarAsync();
+        if (!string.IsNullOrWhiteSpace(sql))
+        {
+            await using var createRole = new NpgsqlCommand(sql, connection);
+            await createRole.ExecuteNonQueryAsync();
+        }
+    }
+
+    var safeDatabaseName = databaseName.Replace("\"", "\"\"");
+    await using (var connectGrant = new NpgsqlCommand(
+        $"GRANT CONNECT ON DATABASE \"{safeDatabaseName}\" TO portal_app", connection))
+        await connectGrant.ExecuteNonQueryAsync();
+
+    await using (var history = new NpgsqlCommand("""
+        CREATE TABLE IF NOT EXISTS portal_schema_migrations (
+            version text PRIMARY KEY,
+            applied_at timestamptz NOT NULL DEFAULT now()
+        )
+        """, connection))
+        await history.ExecuteNonQueryAsync();
+
+    var migrationDirectory = Path.Combine(AppContext.BaseDirectory, "migrations");
+    if (!Directory.Exists(migrationDirectory))
+        throw new DirectoryNotFoundException($"Portal migrations directory not found: {migrationDirectory}");
+
+    foreach (var file in Directory.GetFiles(migrationDirectory, "*.sql").OrderBy(Path.GetFileName, StringComparer.Ordinal))
+    {
+        var version = Path.GetFileNameWithoutExtension(file);
+        await using (var check = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM portal_schema_migrations WHERE version = @version)", connection))
+        {
+            check.Parameters.AddWithValue("version", version);
+            if ((bool)(await check.ExecuteScalarAsync() ?? false))
+                continue;
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            var migrationSql = await File.ReadAllTextAsync(file);
+            await using (var apply = new NpgsqlCommand(migrationSql, connection, transaction))
+                await apply.ExecuteNonQueryAsync();
+
+            await using (var record = new NpgsqlCommand(
+                "INSERT INTO portal_schema_migrations(version) VALUES (@version)", connection, transaction))
+            {
+                record.Parameters.AddWithValue("version", version);
+                await record.ExecuteNonQueryAsync();
+            }
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    await using (var verify = new NpgsqlCommand("""
+        SELECT NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb
+        FROM pg_roles WHERE rolname = 'portal_app'
+        """, connection))
+    {
+        if (!((bool?)await verify.ExecuteScalar() ?? false))
+            throw new InvalidOperationException("portal_app runtime role has unsafe elevated privileges.");
+    }
+}
+
 
 static string RequiredEnvironment(string name) =>
     Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
