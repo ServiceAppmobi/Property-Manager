@@ -17,6 +17,7 @@ Parameters:
 Resources:
   PortalUserPool:
     Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
     Properties:
       UserPoolName: !Sub '${PortalName}-users'
       UsernameAttributes:
@@ -50,7 +51,7 @@ Resources:
           AttributeDataType: String
           Mutable: true
           Required: false
-      DeletionProtection: ACTIVE
+      DeletionProtection: INACTIVE
       UserPoolTags:
         Project: Portal-MVP
         Component: Authentication
