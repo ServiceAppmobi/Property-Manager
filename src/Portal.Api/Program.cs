@@ -66,8 +66,8 @@ var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
 var clientId = RequiredEnvironment("COGNITO_APP_CLIENT_ID");
 var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
 var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
-var crmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
-var crmMemberships = new CrmMembershipService(crmConnection);
+var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
+var crmMemberships = new CrmMembershipService(portalCrmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services
