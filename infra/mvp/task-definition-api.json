@@ -49,6 +49,10 @@
         {
           "name": "PORTAL_CRM_CONNECTION",
           "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:serviceapp/net10/mobile-api/config-AojwJ1:ConnectionStrings__CrmConnection::"
+        },
+        {
+          "name": "LEGACY_AUTH_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:portal-premium-blue/legacy-auth-Bc54LA:ApiKey::"
         }
       ],
       "logConfiguration": {
