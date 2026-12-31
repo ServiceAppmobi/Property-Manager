@@ -48,7 +48,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("PortalWeb", policy =>
         policy.WithOrigins(portalWebOrigin)
-            .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+            .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             .WithHeaders("Authorization", "Content-Type", "X-Tenant-Id"));
 });
 
@@ -1246,6 +1246,8 @@ api.MapDelete("/facility-blocks/{blockId:guid}", async (
     await transaction.CommitAsync(ct);
     return Results.NoContent();
 });
+
+app.MapReservationModuleEndpoints();
 
 app.Run();
 
