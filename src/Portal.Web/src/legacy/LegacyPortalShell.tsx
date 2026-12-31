@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getLegacySelectedAccountId, hasLegacyPortalSessionHint, LegacyPortalApiClient,
-  LegacyPortalApiError, setLegacySelectedAccountId, type LegacyCrmAccount,
+  LegacyPortalApiError, setLegacySelectedAccountId, type LegacyCrmAccount, type PortalBillingStatus,
 } from "../api/legacyPortalApi";
 
 type RecordRow = Record<string, unknown>;
@@ -58,6 +58,10 @@ export default function LegacyPortalShell() {
   const [billingLoading,setBillingLoading]=useState(false);
   const [billingError,setBillingError]=useState<string|null>(null);
   const [billingRefresh,setBillingRefresh]=useState(0);
+  const [trialStatus,setTrialStatus]=useState<PortalBillingStatus|null>(null);
+  const [trialNoticeDismissed,setTrialNoticeDismissed]=useState(false);
+  const [checkoutLoading,setCheckoutLoading]=useState(false);
+  const [checkoutError,setCheckoutError]=useState<string|null>(null);
   const billingPriceRows=useMemo(()=>{if(!billingCatalog)return [];const raw=list(billingCatalog.prices).length?list(billingCatalog.prices):list(billingCatalog.plans);return raw.map(p=>{const currency=p.currencyCode??p.currency??billingCatalog.currency??billingCatalog.currencyCode;const unitMinor=p.unitAmountMinor;const minimumMinor=p.minimumAmountMinor;return {...p,unitPriceDisplay:unitMinor!==undefined?formatMoney(unitMinor,currency,true):formatMoney(p.pricePerUnit??p.pricePerUnitBrl??p.unitAmount,currency),minimumPriceDisplay:minimumMinor!==undefined?formatMoney(minimumMinor,currency,true):formatMoney(p.minimumMonthly??p.minimumMonthlyBrl??p.minimumAmount,currency)};});},[billingCatalog]);
   const requestNo=useRef(0);
   const selected=useMemo(()=>accounts.find(a=>a.id===selectedId)??null,[accounts,selectedId]);
@@ -66,6 +70,9 @@ export default function LegacyPortalShell() {
   const activeModule=MODULES.find(m=>m.key===active)!;
   const records=activeModule.field?list(workspace?.[activeModule.field]):[];
   const counts=(k:keyof Workspace)=>list(workspace?.[k]).length;
+  const billingOnly=trialStatus?.accessMode==="billing_only";
+  const showTrialNotice=!!trialStatus?.mustOfferCardPayment&&(!trialNoticeDismissed||billingOnly);
+  const visibleModules=billingOnly?MODULES.filter(m=>m.key==="pricing"):MODULES;
 
   const expireSession=useCallback(()=>{
     try{window.sessionStorage.removeItem("serviceapp_auth");}catch{/* blocked storage */}
@@ -122,6 +129,40 @@ export default function LegacyPortalShell() {
     return()=>{alive=false;};
   },[active,selectedId,expireSession,billingRefresh]);
 
+
+  useEffect(()=>{
+    if(!selectedId){setTrialStatus(null);setTrialNoticeDismissed(false);return;}
+    let alive=true;
+    setTrialStatus(null);setTrialNoticeDismissed(false);setCheckoutError(null);
+    api.getBillingStatus(selectedId).then(status=>{
+      if(alive)setTrialStatus(status);
+    }).catch(e=>{
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      // Older Portal API deployments do not yet expose billing status. Keep
+      // the legacy UI unchanged rather than inventing a trial state client-side.
+      if(alive)setTrialStatus(null);
+    });
+    return()=>{alive=false;};
+  },[selectedId,expireSession]);
+
+  useEffect(()=>{
+    if(billingOnly)setActive("pricing");
+  },[billingOnly]);
+
+  async function beginCardPayment(){
+    if(!selectedId)return;
+    setCheckoutLoading(true);setCheckoutError(null);
+    try{
+      const session=await api.createBillingCheckoutSession(selectedId);
+      const checkoutUrl=new URL(session.checkoutUrl);
+      if(checkoutUrl.protocol!=="https:")throw new Error("Serwer nie zwrócił bezpiecznego adresu płatności HTTPS.");
+      window.location.assign(checkoutUrl.toString());
+    }catch(e){
+      if(e instanceof LegacyPortalApiError&&e.status===401){expireSession();return;}
+      setCheckoutError(e instanceof Error?e.message:"Nie udało się rozpocząć płatności kartą.");
+    }finally{setCheckoutLoading(false);}
+  }
+
   async function submitModule(module:"contact"|"case"|"announcement"|"booking"|"voting"){
     if(!selectedId)return;const accountId=selectedId;setError(null);setSuccess(null);
     try{
@@ -161,16 +202,17 @@ export default function LegacyPortalShell() {
     <section className="portal-frame bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
       <div className="flex flex-col lg:flex-row gap-4 lg:items-end lg:justify-between"><div><p className="portal-eyebrow">KONTEKST DYNAMICS CRM</p><h1 className="text-2xl font-bold text-slate-900 mt-1">Panel zarządzania wspólnotą</h1><p className="text-sm text-slate-600 mt-1">Dane i operacje są powiązane z wybranym kontem CRM.</p></div><label className="grid gap-1 text-sm font-semibold min-w-0 lg:min-w-[320px]">Aktywna wspólnota / konto CRM<select className="input" value={selectedId??""} disabled={loadingAccounts||!accounts.length} onChange={e=>{const id=e.target.value;setLegacySelectedAccountId(id);setSelectedId(id);}}>{!accounts.length&&<option value="">Brak przypisanych kont</option>}{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label></div>
       {loadingAccounts&&<p className="mt-5 text-sm text-slate-500">Pobieranie przypisanych kont CRM…</p>}
+      {showTrialNotice&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4" role="presentation"><section role="dialog" aria-modal="true" aria-labelledby="trial-warning-title" className="w-full max-w-lg rounded-2xl border border-blue-200 bg-white p-6 shadow-2xl"><p className="text-xs font-bold tracking-wider text-blue-800">PAKIET BASIC · OKRES TESTOWY</p><h2 id="trial-warning-title" className="mt-2 text-xl font-bold text-slate-950">{billingOnly?"Okres testowy zakończony":"Zbliża się koniec bezpłatnego okresu testowego"}</h2><p className="mt-3 text-sm text-slate-700">{billingOnly?"Funkcje Portalu zostały wstrzymane. Aby przywrócić dostęp, opłać subskrypcję kartą.":"Aby zachować dostęp do wszystkich funkcji Portalu, opłać pakiet kartą przed zakończeniem okresu testowego."}</p><dl className="mt-4 rounded-xl bg-blue-50 p-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-slate-600">Koniec okresu testowego</dt><dd className="font-semibold text-slate-950">{fmtDate(trialStatus?.trialEndsAt)}</dd></div>{!billingOnly&&<div className="mt-2 flex justify-between gap-4"><dt className="text-slate-600">Pozostało</dt><dd className="font-semibold text-slate-950">{trialStatus?.remainingDays===1?"mniej niż 2 dni":`${trialStatus?.remainingDays??0} dni`}</dd></div>}</dl>{checkoutError&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{checkoutError}</p>}<button type="button" onClick={()=>void beginCardPayment()} disabled={checkoutLoading} className="mt-5 w-full rounded-xl bg-blue-800 px-5 py-3 font-semibold text-white hover:bg-blue-900 disabled:opacity-60">{checkoutLoading?"Przygotowuję bezpieczną płatność…":"Opłać usługę kartą"}</button>{!billingOnly&&<button type="button" onClick={()=>setTrialNoticeDismissed(true)} className="mt-3 w-full rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700">Przypomnij później</button>}</section></div>}
       {error&&<div role="alert" className="mt-4 rounded-lg bg-red-50 text-red-800 border border-red-200 p-3 text-sm">{error}</div>}
       {success&&<div role="status" className="mt-4 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 p-3 text-sm">{success}</div>}
-      {selected&&<div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 mt-5">{[["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Zgłoszenia",counts("cases")],["Ogłoszenia",counts("announcements")],["Głosowania",counts("votings")],["Rezerwacje",counts("bookings")],["Wpłaty",counts("payments")]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-blue-50 border border-blue-100 p-3"><p className="text-xs text-blue-800">{label}</p><p className="text-xl font-bold text-slate-900">{value}</p></div>)}</div>}
-      <nav aria-label="Moduły Portalu" className="portal-module-nav mt-6" role="navigation">{MODULES.map(m=><button type="button" key={m.key} onClick={()=>setActive(m.key)} aria-current={active===m.key?"page":undefined} className={`portal-module-nav-item ${active===m.key?"is-active":""}`}><span className="portal-module-nav-indicator" aria-hidden="true"/><span>{m.label}</span>{m.key==="bookings"&&<span className="portal-module-nav-meta">Pool · Gym</span>}</button>)}</nav>
+      {selected&&!billingOnly&&<div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 mt-5">{[["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Zgłoszenia",counts("cases")],["Ogłoszenia",counts("announcements")],["Głosowania",counts("votings")],["Rezerwacje",counts("bookings")],["Wpłaty",counts("payments")]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-blue-50 border border-blue-100 p-3"><p className="text-xs text-blue-800">{label}</p><p className="text-xl font-bold text-slate-900">{value}</p></div>)}</div>}
+      <nav aria-label="Moduły Portalu" className="portal-module-nav mt-6" role="navigation">{visibleModules.map(m=><button type="button" key={m.key} onClick={()=>setActive(m.key)} aria-current={active===m.key?"page":undefined} className={`portal-module-nav-item ${active===m.key?"is-active":""}`}><span className="portal-module-nav-indicator" aria-hidden="true"/><span>{m.label}</span>{m.key==="bookings"&&<span className="portal-module-nav-meta">Pool · Gym</span>}</button>)}</nav>
       {loadingWorkspace&&<p className="py-8 text-sm text-slate-500">Ładowanie danych wybranego konta…</p>}
-      {!loadingWorkspace&&workspace&&active==="overview"&&<div className="mt-5 space-y-4">
+      {!billingOnly&&!loadingWorkspace&&workspace&&active==="overview"&&<div className="mt-5 space-y-4">
         <div className="rounded-xl border p-4"><h2 className="font-bold mb-3">Dane konta Dynamics CRM</h2><dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{[["Nazwa",field(workspace.account??{},"name")],["Telefon",field(workspace.account??{},"telephone1")],["E-mail",field(workspace.account??{},"emailaddress1")],["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Wpłaty",counts("payments")],["Zaliczki",counts("advances")],["Rezerwacje",counts("bookings")]].map(([k,v])=><div key={String(k)} className="bg-slate-50 rounded-lg p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl></div>
         <div className="rounded-xl border p-4"><h2 className="font-bold mb-2">Pozostałe zasoby wspólnoty</h2><p className="text-sm text-slate-600">Piwnice: {counts("basements")} · Garaże: {counts("garages")} · Miejsca parkingowe: {counts("parkings")}</p></div>
       </div>}
-      {!loadingWorkspace&&workspace&&active!=="overview"&&active!=="settings"&&active!=="pricing"&&<div className="mt-5">
+      {!billingOnly&&!loadingWorkspace&&workspace&&active!=="overview"&&active!=="settings"&&active!=="pricing"&&<div className="mt-5">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{activeModule.label} · {records.length}</h2><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież z CRM</button></div>
         {active==="buildings"&&<RecordTable items={records} columns={[{label:"Budynek",keys:["new_name","new_numerbudynku","name"]},{label:"Adres",keys:["address1_line1","new_adres","address"]},{label:"ID",keys:["new_buildingid","accountid","id"]}]}/>}
         {active==="units"&&<RecordTable items={records} columns={[{label:"Lokal",keys:["new_name","new_numerlokalu","name"]},{label:"Budynek",keys:["new_building","_new_building_value"]},{label:"Status",keys:["statuscode","statecode"]},{label:"ID",keys:["new_apartmentid","new_unitid","id"]}]}/>}
@@ -186,10 +228,10 @@ export default function LegacyPortalShell() {
           <button onClick={()=>void submitModule(active==="contacts"?"contact":active==="cases"?"case":active==="announcements"?"announcement":active==="votings"?"voting":"booking")} className="mt-3 rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Zapisz w CRM</button>
         </div>}
       </div>}
-      {!loadingWorkspace&&workspace&&active==="settings"&&<div className="mt-5 rounded-xl border p-4 space-y-4"><div><h2 className="text-lg font-bold">Ustawienia konta w Dynamics CRM</h2><p className="text-sm text-slate-500 mt-1">Wartości są pobierane z workspace CRM. Nie podstawiam domyślnie pakietu, waluty ani uprawnień modułów.</p></div><dl className="grid md:grid-cols-2 gap-3 text-sm"><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Pakiet z CRM</dt><dd className="font-semibold mt-1">{settingsPlan||"Brak wartości w CRM"}</dd></div><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Waluta z CRM</dt><dd className="font-semibold mt-1">{settingsCurrency||"Brak wartości w CRM"}</dd></div></dl><div><h3 className="text-sm font-semibold mb-2">Moduły zwrócone przez CRM jako aktywne</h3>{enabledModules.length?<div className="flex flex-wrap gap-2">{enabledModules.map(m=><span key={m} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">{m}</span>)}</div>:<p className="text-sm text-slate-500">CRM nie zwrócił listy aktywnych modułów. Nie pokazuję ani nie włączam domyślnych uprawnień.</p>}</div><p className="text-xs text-slate-500">Edycja uprawnień i pakietów pozostaje wyłączona do czasu podłączenia zweryfikowanej walidacji dostępności kraju i aktywnych cen Stripe.</p></div>}
-      {!loadingWorkspace&&workspace&&active==="pricing"&&<div className="mt-5 space-y-4"><div className="rounded-xl border p-4"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Aktywny katalog cen</h2><button onClick={()=>setBillingRefresh(v=>v+1)} className="text-sm text-blue-800 underline">Odśwież</button></div>{billingLoading&&<p className="py-4 text-sm text-slate-500">Pobieranie danych z istniejącego katalogu…</p>}{billingError&&<p role="alert" className="mt-3 text-sm text-red-700">{billingError}</p>}{!billingLoading&&!billingError&&billingCatalog&&<><p className="text-xs text-slate-500 mt-1">Waluta katalogu: {str(field(billingCatalog,"currency","currencyCode"))}</p><RecordTable items={billingPriceRows} columns={[{label:"Kraj",keys:["countryName","countryCode","country"]},{label:"Pakiet",keys:["name","displayName","id","packageCode"]},{label:"Cena jednostkowa",keys:["unitPriceDisplay"]},{label:"Minimum miesięczne",keys:["minimumPriceDisplay"]},{label:"Waluta",keys:["currency","currencyCode"]},{label:"Dostępność CRM",keys:["isAvailable","available"]}]}/><p className="text-xs text-slate-500 mt-2">Wyświetlane są wyłącznie rekordy zwrócone przez endpoint katalogu. Brak danych nie jest uzupełniany cenami przykładowymi.</p></>}{!billingLoading&&!billingError&&!billingCatalog&&<p className="py-4 text-sm text-slate-500">Endpoint nie zwrócił katalogu.</p>}</div><div className="rounded-xl border p-4"><h2 className="text-lg font-bold mb-3">Wykorzystanie konta</h2>{billingLoading?<p className="text-sm text-slate-500">Pobieranie…</p>:billingUsage?<dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{Object.entries(billingUsage).map(([k,v])=><div key={k} className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">Brak danych o wykorzystaniu dla wybranego konta.</p>}</div></div>}
-      {!loadingWorkspace&&!workspace&&selected&&<p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
-      {!selected&&!loadingAccounts&&<p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
+      {!billingOnly&&!loadingWorkspace&&workspace&&active==="settings"&&<div className="mt-5 rounded-xl border p-4 space-y-4"><div><h2 className="text-lg font-bold">Ustawienia konta w Dynamics CRM</h2><p className="text-sm text-slate-500 mt-1">Wartości są pobierane z workspace CRM. Nie podstawiam domyślnie pakietu, waluty ani uprawnień modułów.</p></div><dl className="grid md:grid-cols-2 gap-3 text-sm"><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Pakiet z CRM</dt><dd className="font-semibold mt-1">{settingsPlan||"Brak wartości w CRM"}</dd></div><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Waluta z CRM</dt><dd className="font-semibold mt-1">{settingsCurrency||"Brak wartości w CRM"}</dd></div></dl><div><h3 className="text-sm font-semibold mb-2">Moduły zwrócone przez CRM jako aktywne</h3>{enabledModules.length?<div className="flex flex-wrap gap-2">{enabledModules.map(m=><span key={m} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">{m}</span>)}</div>:<p className="text-sm text-slate-500">CRM nie zwrócił listy aktywnych modułów. Nie pokazuję ani nie włączam domyślnych uprawnień.</p>}</div><p className="text-xs text-slate-500">Edycja uprawnień i pakietów pozostaje wyłączona do czasu podłączenia zweryfikowanej walidacji dostępności kraju i aktywnych cen Stripe.</p></div>}
+      {active==="pricing"&&(!loadingWorkspace||billingOnly)&&<div className="mt-5 space-y-4"><div className="rounded-xl border p-4"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Aktywny katalog cen</h2><button onClick={()=>setBillingRefresh(v=>v+1)} className="text-sm text-blue-800 underline">Odśwież</button></div>{billingLoading&&<p className="py-4 text-sm text-slate-500">Pobieranie danych z istniejącego katalogu…</p>}{billingError&&<p role="alert" className="mt-3 text-sm text-red-700">{billingError}</p>}{!billingLoading&&!billingError&&billingCatalog&&<><p className="text-xs text-slate-500 mt-1">Waluta katalogu: {str(field(billingCatalog,"currency","currencyCode"))}</p><RecordTable items={billingPriceRows} columns={[{label:"Kraj",keys:["countryName","countryCode","country"]},{label:"Pakiet",keys:["name","displayName","id","packageCode"]},{label:"Cena jednostkowa",keys:["unitPriceDisplay"]},{label:"Minimum miesięczne",keys:["minimumPriceDisplay"]},{label:"Waluta",keys:["currency","currencyCode"]},{label:"Dostępność CRM",keys:["isAvailable","available"]}]}/><p className="text-xs text-slate-500 mt-2">Wyświetlane są wyłącznie rekordy zwrócone przez endpoint katalogu. Brak danych nie jest uzupełniany cenami przykładowymi.</p></>}{!billingLoading&&!billingError&&!billingCatalog&&<p className="py-4 text-sm text-slate-500">Endpoint nie zwrócił katalogu.</p>}</div><div className="rounded-xl border p-4"><h2 className="text-lg font-bold mb-3">Wykorzystanie konta</h2>{billingLoading?<p className="text-sm text-slate-500">Pobieranie…</p>:billingUsage?<dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{Object.entries(billingUsage).map(([k,v])=><div key={k} className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">Brak danych o wykorzystaniu dla wybranego konta.</p>}</div></div>}
+      {!billingOnly&&!loadingWorkspace&&!workspace&&selected&&<p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
+      {!billingOnly&&!selected&&!loadingAccounts&&<p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
       <div className="mt-6 flex justify-end"><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież wszystkie dane wspólnoty</button></div>
     </section>
   </div></main>;
