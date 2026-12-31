@@ -166,3 +166,64 @@ body { background: var(--portal-canvas); color: var(--portal-ink); }
   .portal-panel { padding:14px !important; }
   .portal-selected-workspace { padding-top:18px !important; }
 }
+
+
+/* Premium Blue module navigation for the existing CRM-cookie session. */
+.portal-module-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: 9px;
+  padding: 16px;
+  border: 1px solid #dce6f1;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #f8fbff 0%, #f1f6fc 100%);
+}
+.portal-module-nav-item {
+  display: flex;
+  min-width: 0;
+  min-height: 54px;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid #e0e9f3;
+  border-radius: 12px;
+  background: #fff;
+  color: #29415f;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(16, 40, 75, .035);
+}
+.portal-module-nav-item:hover {
+  border-color: #9dc6eb;
+  background: #fafdff;
+  box-shadow: 0 5px 14px rgba(16, 40, 75, .07);
+  transform: translateY(-1px);
+}
+.portal-module-nav-item.is-active {
+  border-color: #1677d2;
+  background: linear-gradient(135deg, #eaf4ff, #f5faff);
+  color: #105fa9;
+  box-shadow: inset 0 0 0 1px rgba(22, 119, 210, .08), 0 4px 12px rgba(22, 119, 210, .08);
+}
+.portal-module-nav-indicator {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #9aacc0;
+}
+.portal-module-nav-item.is-active .portal-module-nav-indicator {
+  background: #1677d2;
+  box-shadow: 0 0 0 4px #d7eaff;
+}
+.portal-module-nav-meta {
+  margin-left: auto;
+  color: #71839a;
+  font-size: 10px;
+  font-weight: 650;
+}
+@media (max-width: 520px) {
+  .portal-module-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 10px; }
+  .portal-module-nav-item { min-height: 48px; padding: 9px; font-size: 12px; }
+}
