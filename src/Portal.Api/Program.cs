@@ -1336,7 +1336,7 @@ static async Task RunPortalMigrations()
         FROM pg_roles WHERE rolname = 'portal_app'
         """, connection))
     {
-        if (!((bool?)await verify.ExecuteScalar() ?? false))
+        if (!((bool?)await verify.ExecuteScalarAsync() ?? false))
             throw new InvalidOperationException("portal_app runtime role has unsafe elevated privileges.");
     }
 }
