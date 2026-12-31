@@ -1,0 +1,64 @@
+{
+  "family": "portal-premium-blue-api",
+  "taskRoleArn": "arn:aws:iam::214205820001:role/portal-premium-blue-api-compute-PortalTaskRole-L7yVBrXTVLbp",
+  "executionRoleArn": "arn:aws:iam::214205820001:role/portal-premium-blue-api-com-PortalTaskExecutionRole-eu1Sht5J0vuk",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "512",
+  "memory": "1024",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "containerDefinitions": [
+    {
+      "name": "PortalApi",
+      "image": "IMAGE_URI",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8080,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "ASPNETCORE_URLS",
+          "value": "http://+:8080"
+        },
+        {
+          "name": "ASPNETCORE_ENVIRONMENT",
+          "value": "Production"
+        },
+        {
+          "name": "COGNITO_AUTHORITY",
+          "value": "https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_cXU1ZWXEZ"
+        },
+        {
+          "name": "COGNITO_APP_CLIENT_ID",
+          "value": "4qcdcdmov3svcebgldk8ig693v"
+        },
+        {
+          "name": "PORTAL_WEB_ORIGIN",
+          "value": "https://serviceapp.mobi"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "PORTAL_DB_CONNECTION",
+          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:portal-premium-blue/runtime-db-connection-Io49ar:connectionString::"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/portal-premium-blue-api-compute/portal-api",
+          "awslogs-region": "eu-west-2",
+          "awslogs-stream-prefix": "portal"
+        }
+      }
+    }
+  ]
+}
