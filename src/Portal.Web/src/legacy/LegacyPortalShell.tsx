@@ -3,6 +3,7 @@ import {
   getLegacySelectedAccountId, hasLegacyPortalSessionHint, LegacyPortalApiClient,
   LegacyPortalApiError, setLegacySelectedAccountId, type LegacyCrmAccount, type PortalBillingStatus,
 } from "../api/legacyPortalApi";
+import PortalVisualModuleScreen from "../components/PortalVisualModuleScreen";
 
 type RecordRow = Record<string, unknown>;
 type Workspace = {
@@ -11,14 +12,45 @@ type Workspace = {
   cases?: RecordRow[]; announcements?: RecordRow[]; votings?: RecordRow[]; bookings?: RecordRow[];
   payments?: RecordRow[]; advances?: RecordRow[]; settings?: RecordRow | RecordRow[];
 };
-type ModuleKey = "overview" | "buildings" | "units" | "contacts" | "cases" | "announcements" | "votings" | "bookings" | "finance" | "advances" | "settings" | "pricing";
-const MODULES: {key:ModuleKey;label:string;field?:keyof Workspace}[] = [
-  {key:"overview",label:"Przegląd"}, {key:"buildings",label:"Budynki",field:"buildings"},
-  {key:"units",label:"Lokale",field:"apartments"}, {key:"contacts",label:"Kontakty",field:"contacts"},
-  {key:"cases",label:"Zgłoszenia",field:"cases"}, {key:"announcements",label:"Ogłoszenia",field:"announcements"},
-  {key:"votings",label:"Głosowania",field:"votings"}, {key:"bookings",label:"Basen / siłownia",field:"bookings"},
-  {key:"finance",label:"Finanse",field:"payments"}, {key:"advances",label:"Zaliczki",field:"advances"},
-  {key:"settings",label:"Ustawienia CRM",field:"settings"}, {key:"pricing",label:"Cennik i wykorzystanie"},
+type ModuleKey = "overview" | "profitability" | "buildings" | "units" | "contacts" | "cases" | "announcements" | "votings" | "calendar" | "files" | "paymentTypes" | "tenantPayments" | "bookings" | "pool" | "gym" | "finance" | "advances" | "information" | "video" | "chat" | "security" | "receptionist" | "services" | "servicePricing" | "signatures" | "mobileSettings" | "evCharger" | "guestParking" | "spaSauna" | "courts" | "communityHall" | "grillGarden" | "coworking" | "workRoom" | "settings" | "pricing";
+type ModuleDefinition = {key:ModuleKey;label:string;field?:keyof Workspace;visual?:boolean;enabledKey?:string};
+const MODULES: ModuleDefinition[] = [
+  {key:"overview",label:"Pulpit"},
+  {key:"profitability",label:"Rentowność",visual:true},
+  {key:"buildings",label:"Budynki",field:"buildings"},
+  {key:"units",label:"Lokale",field:"apartments"},
+  {key:"contacts",label:"Kontakty",field:"contacts"},
+  {key:"cases",label:"Zgłoszenia",field:"cases"},
+  {key:"announcements",label:"Ogłoszenia",field:"announcements"},
+  {key:"votings",label:"Głosowania",field:"votings"},
+  {key:"calendar",label:"Kalendarz",visual:true},
+  {key:"files",label:"Menedżer dokumentów",visual:true},
+  {key:"finance",label:"Finanse",field:"payments"},
+  {key:"paymentTypes",label:"Typy płatności",visual:true},
+  {key:"tenantPayments",label:"Wpłaty mieszkańców",visual:true},
+  {key:"advances",label:"Zaliczki",field:"advances"},
+  {key:"information",label:"Informacje",visual:true},
+  {key:"video",label:"Wideokonferencje",visual:true},
+  {key:"pool",label:"Pool",visual:true,enabledKey:"Pool"},
+  {key:"gym",label:"Gym",visual:true,enabledKey:"Gym"},
+  {key:"bookings",label:"Rezerwacje CRM",field:"bookings"},
+  {key:"chat",label:"Centrum komunikacji",visual:true},
+  {key:"security",label:"Bezpieczeństwo",visual:true},
+  {key:"receptionist",label:"AI Receptionist",visual:true},
+  {key:"services",label:"Usługi i zlecenia",visual:true},
+  {key:"servicePricing",label:"Cennik usług",visual:true},
+  {key:"signatures",label:"Podpisy i dokumenty",visual:true},
+  {key:"mobileSettings",label:"Ustawienia aplikacji mobilnej",visual:true},
+  {key:"evCharger",label:"EV Charger",visual:true,enabledKey:"EV Charger"},
+  {key:"guestParking",label:"Guest Parking",visual:true,enabledKey:"Guest Parking"},
+  {key:"spaSauna",label:"Spa & Sauna",visual:true,enabledKey:"Spa & Sauna"},
+  {key:"courts",label:"Courts & Fields",visual:true,enabledKey:"Courts & Fields"},
+  {key:"communityHall",label:"Community Hall",visual:true,enabledKey:"Community Hall"},
+  {key:"grillGarden",label:"Grill & Garden",visual:true,enabledKey:"Grill & Garden"},
+  {key:"coworking",label:"Coworking",visual:true,enabledKey:"Coworking"},
+  {key:"workRoom",label:"Work Room",visual:true,enabledKey:"Work Room"},
+  {key:"settings",label:"Ustawienia CRM",field:"settings"},
+  {key:"pricing",label:"Subskrypcja i cennik"},
 ];
 const api = new LegacyPortalApiClient();
 const list = (v:unknown):RecordRow[] => Array.isArray(v) ? v.filter((x):x is RecordRow=>!!x&&typeof x==="object") : [];
@@ -72,7 +104,9 @@ export default function LegacyPortalShell() {
   const counts=(k:keyof Workspace)=>list(workspace?.[k]).length;
   const billingOnly=trialStatus?.accessMode==="billing_only";
   const showTrialNotice=!!trialStatus?.mustOfferCardPayment&&(!trialNoticeDismissed||billingOnly);
-  const visibleModules=billingOnly?MODULES.filter(m=>m.key==="pricing"):MODULES;
+  const normalizeModuleName=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const visibleModules=billingOnly?MODULES.filter(m=>m.key==="pricing"):MODULES.filter(m=>!m.enabledKey||enabledModules.some(v=>normalizeModuleName(v)===normalizeModuleName(m.enabledKey!)));
+  useEffect(()=>{if(!visibleModules.some(m=>m.key===active))setActive("overview");},[visibleModules,active]);
 
   const expireSession=useCallback(()=>{
     try{window.sessionStorage.removeItem("serviceapp_auth");}catch{/* blocked storage */}
@@ -206,13 +240,13 @@ export default function LegacyPortalShell() {
       {error&&<div role="alert" className="mt-4 rounded-lg bg-red-50 text-red-800 border border-red-200 p-3 text-sm">{error}</div>}
       {success&&<div role="status" className="mt-4 rounded-lg bg-blue-50 text-blue-900 border border-blue-200 p-3 text-sm">{success}</div>}
       {selected&&!billingOnly&&<div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 mt-5">{[["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Zgłoszenia",counts("cases")],["Ogłoszenia",counts("announcements")],["Głosowania",counts("votings")],["Rezerwacje",counts("bookings")],["Wpłaty",counts("payments")]].map(([label,value])=><div key={String(label)} className="rounded-xl bg-blue-50 border border-blue-100 p-3"><p className="text-xs text-blue-800">{label}</p><p className="text-xl font-bold text-slate-900">{value}</p></div>)}</div>}
-      <nav aria-label="Moduły Portalu" className="portal-module-nav mt-6" role="navigation">{visibleModules.map(m=><button type="button" key={m.key} onClick={()=>setActive(m.key)} aria-current={active===m.key?"page":undefined} className={`portal-module-nav-item ${active===m.key?"is-active":""}`}><span className="portal-module-nav-indicator" aria-hidden="true"/><span>{m.label}</span>{m.key==="bookings"&&<span className="portal-module-nav-meta">Pool · Gym</span>}</button>)}</nav>
+      <div className="portal-app-layout mt-6"><nav aria-label="Moduły Portalu" className="portal-module-nav" role="navigation">{visibleModules.map(m=><button type="button" key={m.key} onClick={()=>setActive(m.key)} aria-current={active===m.key?"page":undefined} className={`portal-module-nav-item ${active===m.key?"is-active":""}`}><span className="portal-module-nav-indicator" aria-hidden="true"/><span>{m.label}</span>{m.key==="bookings"&&<span className="portal-module-nav-meta">Pool · Gym</span>}</button>)}</nav><div className="portal-app-content">
       {loadingWorkspace&&<p className="py-8 text-sm text-slate-500">Ładowanie danych wybranego konta…</p>}
       {!billingOnly&&!loadingWorkspace&&workspace&&active==="overview"&&<div className="mt-5 space-y-4">
         <div className="rounded-xl border p-4"><h2 className="font-bold mb-3">Dane konta Dynamics CRM</h2><dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{[["Nazwa",field(workspace.account??{},"name")],["Telefon",field(workspace.account??{},"telephone1")],["E-mail",field(workspace.account??{},"emailaddress1")],["Budynki",counts("buildings")],["Lokale",counts("apartments")],["Kontakty",counts("contacts")],["Wpłaty",counts("payments")],["Zaliczki",counts("advances")],["Rezerwacje",counts("bookings")]].map(([k,v])=><div key={String(k)} className="bg-slate-50 rounded-lg p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl></div>
         <div className="rounded-xl border p-4"><h2 className="font-bold mb-2">Pozostałe zasoby wspólnoty</h2><p className="text-sm text-slate-600">Piwnice: {counts("basements")} · Garaże: {counts("garages")} · Miejsca parkingowe: {counts("parkings")}</p></div>
       </div>}
-      {!billingOnly&&!loadingWorkspace&&workspace&&active!=="overview"&&active!=="settings"&&active!=="pricing"&&<div className="mt-5">
+      {!billingOnly&&!loadingWorkspace&&workspace&&active!=="overview"&&active!=="settings"&&active!=="pricing"&&!activeModule.visual&&<div className="mt-5">
         <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{activeModule.label} · {records.length}</h2><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież z CRM</button></div>
         {active==="buildings"&&<RecordTable items={records} columns={[{label:"Budynek",keys:["new_name","new_numerbudynku","name"]},{label:"Adres",keys:["address1_line1","new_adres","address"]},{label:"ID",keys:["new_buildingid","accountid","id"]}]}/>}
         {active==="units"&&<RecordTable items={records} columns={[{label:"Lokal",keys:["new_name","new_numerlokalu","name"]},{label:"Budynek",keys:["new_building","_new_building_value"]},{label:"Status",keys:["statuscode","statecode"]},{label:"ID",keys:["new_apartmentid","new_unitid","id"]}]}/>}
@@ -228,11 +262,13 @@ export default function LegacyPortalShell() {
           <button onClick={()=>void submitModule(active==="contacts"?"contact":active==="cases"?"case":active==="announcements"?"announcement":active==="votings"?"voting":"booking")} className="mt-3 rounded-lg bg-blue-800 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50">Zapisz w CRM</button>
         </div>}
       </div>}
+      {!billingOnly&&!loadingWorkspace&&workspace&&activeModule.visual&&<PortalVisualModuleScreen moduleKey={active} communityName={selected?.name}/>}
       {!billingOnly&&!loadingWorkspace&&workspace&&active==="settings"&&<div className="mt-5 rounded-xl border p-4 space-y-4"><div><h2 className="text-lg font-bold">Ustawienia konta w Dynamics CRM</h2><p className="text-sm text-slate-500 mt-1">Wartości są pobierane z workspace CRM. Nie podstawiam domyślnie pakietu, waluty ani uprawnień modułów.</p></div><dl className="grid md:grid-cols-2 gap-3 text-sm"><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Pakiet z CRM</dt><dd className="font-semibold mt-1">{settingsPlan||"Brak wartości w CRM"}</dd></div><div className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">Waluta z CRM</dt><dd className="font-semibold mt-1">{settingsCurrency||"Brak wartości w CRM"}</dd></div></dl><div><h3 className="text-sm font-semibold mb-2">Moduły zwrócone przez CRM jako aktywne</h3>{enabledModules.length?<div className="flex flex-wrap gap-2">{enabledModules.map(m=><span key={m} className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">{m}</span>)}</div>:<p className="text-sm text-slate-500">CRM nie zwrócił listy aktywnych modułów. Nie pokazuję ani nie włączam domyślnych uprawnień.</p>}</div><p className="text-xs text-slate-500">Edycja uprawnień i pakietów pozostaje wyłączona do czasu podłączenia zweryfikowanej walidacji dostępności kraju i aktywnych cen Stripe.</p></div>}
       {active==="pricing"&&(!loadingWorkspace||billingOnly)&&<div className="mt-5 space-y-4"><div className="rounded-xl border p-4"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Aktywny katalog cen</h2><button onClick={()=>setBillingRefresh(v=>v+1)} className="text-sm text-blue-800 underline">Odśwież</button></div>{billingLoading&&<p className="py-4 text-sm text-slate-500">Pobieranie danych z istniejącego katalogu…</p>}{billingError&&<p role="alert" className="mt-3 text-sm text-red-700">{billingError}</p>}{!billingLoading&&!billingError&&billingCatalog&&<><p className="text-xs text-slate-500 mt-1">Waluta katalogu: {str(field(billingCatalog,"currency","currencyCode"))}</p><RecordTable items={billingPriceRows} columns={[{label:"Kraj",keys:["countryName","countryCode","country"]},{label:"Pakiet",keys:["name","displayName","id","packageCode"]},{label:"Cena jednostkowa",keys:["unitPriceDisplay"]},{label:"Minimum miesięczne",keys:["minimumPriceDisplay"]},{label:"Waluta",keys:["currency","currencyCode"]},{label:"Dostępność CRM",keys:["isAvailable","available"]}]}/><p className="text-xs text-slate-500 mt-2">Wyświetlane są wyłącznie rekordy zwrócone przez endpoint katalogu. Brak danych nie jest uzupełniany cenami przykładowymi.</p></>}{!billingLoading&&!billingError&&!billingCatalog&&<p className="py-4 text-sm text-slate-500">Endpoint nie zwrócił katalogu.</p>}</div><div className="rounded-xl border p-4"><h2 className="text-lg font-bold mb-3">Wykorzystanie konta</h2>{billingLoading?<p className="text-sm text-slate-500">Pobieranie…</p>:billingUsage?<dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">{Object.entries(billingUsage).map(([k,v])=><div key={k} className="rounded-lg bg-slate-50 p-3"><dt className="text-slate-500">{k}</dt><dd className="font-semibold mt-1">{str(v)}</dd></div>)}</dl>:<p className="text-sm text-slate-500">Brak danych o wykorzystaniu dla wybranego konta.</p>}</div></div>}
       {!billingOnly&&!loadingWorkspace&&!workspace&&selected&&<p className="py-8 text-sm text-slate-500">Nie udało się załadować workspace. Sprawdź komunikat błędu.</p>}
       {!billingOnly&&!selected&&!loadingAccounts&&<p className="py-8 text-sm text-slate-500">Ta sesja nie ma przypisanych kont CRM.</p>}
       <div className="mt-6 flex justify-end"><button onClick={()=>selectedId&&loadWorkspace(selectedId,true)} className="text-sm text-blue-800 underline">Odśwież wszystkie dane wspólnoty</button></div>
+      </div></div>
     </section>
   </div></main>;
 }
