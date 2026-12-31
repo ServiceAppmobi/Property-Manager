@@ -11,11 +11,13 @@ npm run build
 
 The build produces `dist/`. A committed lockfile is required for `npm ci`; if the repository does not yet contain one, generate and commit it with the package manager before using this command.
 
-## Authentication and tenant selection
+## Authentication and tenant selection — current runtime
 
-The web entry point renders `src/auth/PortalGate.tsx`. Authentication uses the dedicated Portal Cognito User Pool through AWS Amplify Auth. The UI obtains the Cognito access token from the SDK and calls `GET /api/v1/memberships`. Portal tenant membership and operational role are returned by the authenticated Portal API. The user cannot select or impersonate a role.
+The current `src/main.tsx` entry point renders `src/legacy/LegacyPortalShell.tsx`. It preserves the existing ServiceApp CRM-cookie session and same-origin CRM API calls. The user selects only from accounts returned by the authenticated CRM endpoint; the server remains responsible for authorization.
 
-Configure the variables documented in `.env.example` in the deployment environment:
+`src/auth/PortalGate.tsx` and the Cognito clients are a separate integration workstream and are **not mounted by the current entry point**. Do not switch the entry point to Cognito or mount reservation screens in the deployed CRM session until an operator-verified bridge exists between Cognito `sub`, CRM Contact GUID and the user's active CRM community membership. Do not link identities by email/phone, introduce self-service linking, or weaken API authorization to make the two sessions appear connected.
+
+The Cognito configuration variables in `.env.example` are for that future, separately verified integration:
 
 - `VITE_AWS_REGION`
 - `VITE_COGNITO_USER_POOL_ID`
@@ -24,7 +26,7 @@ Configure the variables documented in `.env.example` in the deployment environme
 
 These Vite variables are public client configuration, not secrets. Never put passwords, client secrets, database credentials, or access tokens in build-time environment files or source control. The API URL must be HTTPS in deployed environments.
 
-The current sign-in screen handles standard password sign-in, SMS/email/TOTP confirmation, and the forced new-password challenge. MFA selection/setup and password recovery are not yet implemented and must be completed and tested before production onboarding.
+The Cognito sign-in implementation is not production-ready: MFA selection/setup, password recovery, a verified CRM identity bridge, and end-to-end authorization tests remain outstanding.
 
 ## Functional ownership in the Portal
 
