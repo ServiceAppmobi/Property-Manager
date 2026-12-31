@@ -31,3 +31,10 @@ jobs:
       - name: Build Portal UI
         working-directory: src/Portal.Web
         run: npm run build
+      - name: Upload built Portal UI
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-premium-blue-dist
+          path: src/Portal.Web/dist/**
+          if-no-files-found: error
+          retention-days: 7
