@@ -2,12 +2,12 @@ name: Portal API CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/portal-premium-blue-refresh]
     paths:
       - "src/Portal.Api/**"
       - ".github/workflows/portal-api-ci.yml"
   push:
-    branches: [portal-mvp-infra]
+    branches: [portal-mvp-infra, work/portal-premium-blue-shell]
     paths:
       - "src/Portal.Api/**"
       - ".github/workflows/portal-api-ci.yml"
