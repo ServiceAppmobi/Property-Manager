@@ -119,13 +119,13 @@ app.MapPost("/api/auth/login", async (
     LegacyAuthService legacyAuth,
     CancellationToken ct) =>
 {
-    if (string.IsNullOrWhiteSpace(request.Login) || request.Login.Length > 320 ||
+    if (string.IsNullOrWhiteSpace(request.Email) || request.Email.Length > 320 ||
         string.IsNullOrWhiteSpace(request.Password) || request.Password.Length > 1024)
         return Results.BadRequest(new { error = "Podaj adres email i hasło." });
 
     try
     {
-        var result = await legacyAuth.LoginAsync(request.Login, request.Password, ct);
+        var result = await legacyAuth.LoginAsync(request.Email, request.Password, ct);
         if (result is null)
             return Results.Unauthorized();
         return Results.Ok(new
@@ -1460,7 +1460,7 @@ static async Task SetRequestContext(
     await command.ExecuteNonQueryAsync(ct);
 }
 
-record PortalLoginRequest(string Login, string Password);
+record PortalLoginRequest(string Email, string Password);
 record TenantMembershipResponse(Guid TenantId, string TenantName, string CountryCode, string Role);
 record TenantSettingsResponse(Guid TenantId, string TenantName, string CountryCode, string? TimeZone);
 record UpdateTenantTimeZoneRequest(string TimeZone);
