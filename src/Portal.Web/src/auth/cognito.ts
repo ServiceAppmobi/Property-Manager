@@ -9,7 +9,7 @@ if (userPoolId && userPoolClientId) {
   Amplify.configure({ Auth: { Cognito: { userPoolId, userPoolClientId, loginWith: { email: true } } } });
 }
 export interface PortalMembership {
-  tenantId: string; tenantName: string; countryCode: string; role: "manager";
+  tenantId: string; tenantName: string; countryCode: string; role: "manager" | "board" | "security" | "accountant" | "resident";
 }
 export interface PortalIdentity {
   username: string; sub: string; accessToken: string; memberships: PortalMembership[];
@@ -22,7 +22,9 @@ export function cognitoConfigurationError(): string | null {
 }
 export async function portalSignIn(email: string, password: string) { return signIn({ username: email.trim(), password }); }
 export async function portalConfirmSignIn(code: string) { return confirmSignIn({ challengeResponse: code.trim() }); }
-type MembershipsResponse = { source?: string; memberships?: Array<{ tenantId?: string; tenantName?: string; countryCode?: string }> };
+type MembershipItem = { tenantId?: string; tenantName?: string; countryCode?: string; role?: string };
+type MembershipsResponse = { source?: string; memberships?: MembershipItem[] } | MembershipItem[];
+const PORTAL_ROLES = new Set(["manager", "board", "security", "accountant", "resident"] as const);
 export async function loadPortalIdentity(): Promise<PortalIdentity> {
   const [user, session] = await Promise.all([getCurrentUser(), fetchAuthSession()]);
   const token = session.tokens?.accessToken?.toString();
@@ -38,11 +40,24 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
     throw new Error("Nie udało się pobrać członkostw wspólnot.");
   }
   const payload = await response.json() as MembershipsResponse;
-  if (!Array.isArray(payload.memberships)) throw new Error("API zwróciło nieprawidłową listę członkostw.");
-  const memberships = payload.memberships
-    .filter((item): item is { tenantId: string; tenantName?: string; countryCode?: string } =>
-      typeof item.tenantId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.tenantId))
-    .map(item => ({ tenantId: item.tenantId, tenantName: item.tenantName || `Wspólnota · ${item.tenantId.slice(0,8)}`, countryCode: item.countryCode || "", role: "manager" as const }));
+  // The current API returns the membership array directly. Accept the named envelope too
+  // so a future version can add metadata without breaking this client.
+  const items = Array.isArray(payload) ? payload : payload.memberships;
+  if (!Array.isArray(items)) throw new Error("API zwróciło nieprawidłową listę członkostw.");
+  const memberships = items.flatMap(item => {
+    const validTenantId = typeof item.tenantId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.tenantId);
+    if (!validTenantId) return [];
+    if (!item.role || !PORTAL_ROLES.has(item.role as PortalMembership["role"])) {
+      throw new Error("API zwróciło członkostwo bez prawidłowej roli. Dostęp został zablokowany.");
+    }
+    return [{
+      tenantId: item.tenantId,
+      tenantName: item.tenantName || `Wspólnota · ${item.tenantId.slice(0,8)}`,
+      countryCode: item.countryCode || "",
+      role: item.role as PortalMembership["role"],
+    }];
+  });
   return { username: user.username, sub: user.userId, accessToken: token, memberships };
 }
 export async function getPortalAccessToken(): Promise<string | null> { const session = await fetchAuthSession(); return session.tokens?.accessToken?.toString() ?? null; }
