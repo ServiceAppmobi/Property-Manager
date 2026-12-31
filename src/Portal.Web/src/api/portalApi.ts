@@ -116,11 +116,11 @@ export class PortalApiError extends Error {
 export class PortalApiClient {
   constructor(
     private readonly baseUrl: string,
-    private readonly getSession: () => PortalSession | null,
+    private readonly getSession: () => PortalSession | null | Promise<PortalSession | null>,
   ) {}
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const session = this.getSession();
+    const session = await this.getSession();
     if (!session?.accessToken || !session.tenantId) {
       throw new PortalApiError(401, "Zaloguj się, aby kontynuować.");
     }
