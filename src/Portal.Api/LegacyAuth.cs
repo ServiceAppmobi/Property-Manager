@@ -51,6 +51,7 @@ public sealed class LegacyAuthService
         return profile is null ? null : (accessToken, profile);
     }
 
+    // Re-check the legacy WebService frequently so disabled or expired accounts lose Portal access promptly.
     public async Task<LegacyUserProfile?> ValidateAndGetProfileAsync(string accessToken, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 8192) return null;
