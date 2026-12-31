@@ -121,7 +121,7 @@ BEGIN
   IF (SELECT count(*) FROM portal_cases) <> 0 THEN
     RAISE EXCEPTION 'Cases are visible without tenant context';
   END IF;
-END $;
+END $$;
 
 BEGIN;
 SELECT set_config('app.user_sub', 'integration-user-a', TRUE);
