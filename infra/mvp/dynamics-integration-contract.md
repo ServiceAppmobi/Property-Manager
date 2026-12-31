@@ -1,6 +1,6 @@
 # Dynamics CRM boundary for Portal MVP
 
-Status: agreed product scope. Dynamics/Dataverse API integration is deferred; this document does not authorize implementation.
+Status: agreed product scope. Dynamics CRM remains the authoritative source for CRM-owned data, memberships, roles and module configuration. The read-only Dataverse integration is not yet implemented and is a required activation gate; no Portal-side CRM writes are authorized.
 
 ## System ownership
 
