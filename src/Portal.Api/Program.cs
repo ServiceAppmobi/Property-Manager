@@ -4,6 +4,18 @@ using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
+if (args.Contains("--crm-probe", StringComparer.Ordinal))
+{
+    var crmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
+    using var service = new ServiceClient(crmConnection);
+    if (!service.IsReady)
+        throw new InvalidOperationException("Dynamics CRM connection failed: " + service.LastError);
+    var identity = (Microsoft.Crm.Sdk.Messages.WhoAmIResponse)service.Execute(
+        new Microsoft.Crm.Sdk.Messages.WhoAmIRequest());
+    Console.WriteLine($"DYNAMICS_CRM_CONNECTED organizationId={identity.OrganizationId}");
+    return;
+}
+
 if (args.Contains("--migrate", StringComparer.Ordinal))
 {
     await RunPortalMigrations();
