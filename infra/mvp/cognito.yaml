@@ -51,7 +51,7 @@ Resources:
           AttributeDataType: String
           Mutable: true
           Required: false
-      DeletionProtection: INACTIVE
+      DeletionProtection: ACTIVE
       UserPoolTags:
         Project: Portal-MVP
         Component: Authentication
