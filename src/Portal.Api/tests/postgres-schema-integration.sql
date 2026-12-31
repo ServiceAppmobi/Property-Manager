@@ -118,7 +118,7 @@ BEGIN
      has_column_privilege('portal_app', 'portal_tenants', 'created_at', 'UPDATE') THEN
     RAISE EXCEPTION 'CRM tenant projection UPDATE grants are not least-privilege';
   END IF;
-END $;
+END $$;
 DO $$
 BEGIN
   IF (SELECT count(*) FROM portal_cases) <> 0 THEN
