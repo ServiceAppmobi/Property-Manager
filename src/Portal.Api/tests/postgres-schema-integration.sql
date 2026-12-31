@@ -21,6 +21,7 @@ END $$;
 \ir ../db/migrations/011_booking_status_history.sql
 \ir ../db/migrations/012_tenant_time_zone.sql
 \ir ../db/migrations/013_crm_tenant_projection.sql
+\ir ../db/migrations/014_revoke_prototype_membership_read.sql
 
 -- Seed two tenants and records as the disposable database owner.
 -- The migration intentionally leaves time zones unset until a manager configures them.
@@ -148,8 +149,8 @@ BEGIN
      (SELECT count(*) FROM portal_cases WHERE reference = 'CASE-B') <> 0 THEN
     RAISE EXCEPTION 'Actual schema RLS tenant isolation failed';
   END IF;
-  IF (SELECT count(*) FROM portal_user_tenant_memberships) <> 1 THEN
-    RAISE EXCEPTION 'Actual schema membership self-read policy failed';
+  IF has_table_privilege('portal_app', 'portal_user_tenant_memberships', 'SELECT') THEN
+    RAISE EXCEPTION 'Portal runtime can still read prototype PostgreSQL memberships';
   END IF;
   IF (SELECT count(*) FROM portal_common_areas) <> 1 OR
      (SELECT count(*) FROM portal_common_areas WHERE tenant_id = '20000000-0000-0000-0000-000000000002') <> 0 THEN
