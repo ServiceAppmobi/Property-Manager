@@ -80,7 +80,7 @@ public sealed class CrmMembershipService
         foreach (var communityId in communityIds)
         {
             var account = service.Retrieve("account", communityId,
-                new ColumnSet("name", "address1_country", "statecode"));
+                new ColumnSet(true));
             if (account.GetAttributeValue<OptionSetValue>("statecode")?.Value != 0)
                 continue;
 
