@@ -27,7 +27,7 @@ Resources:
         AllowAdminCreateUserOnly: true
         InviteMessageTemplate:
           EmailSubject: Zaproszenie do Portalu Zarzadcy
-          EmailMessage: 'Witaj. Otrzymales zaproszenie do Portalu Zarzadcy. Twoj tymczasowy kod to {####}.'
+          EmailMessage: 'Witaj {username}. Otrzymales zaproszenie do Portalu Zarzadcy. Twoj tymczasowy kod to {####}.'
       AccountRecoverySetting:
         RecoveryMechanisms:
           - Name: verified_email
