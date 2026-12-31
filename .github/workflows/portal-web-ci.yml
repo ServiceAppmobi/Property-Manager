@@ -31,6 +31,11 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build Portal UI
         working-directory: src/Portal.Web
+        env:
+          VITE_AWS_REGION: eu-west-2
+          VITE_COGNITO_USER_POOL_ID: eu-west-2_cXU1ZWXEZ
+          VITE_COGNITO_APP_CLIENT_ID: 4qcdcdmov3svcebgldk8ig693v
+          VITE_PORTAL_API_BASE_URL: https://portal-api.serviceapp.mobi
         run: npm run build
       - name: Upload deployable Portal bundle
         uses: actions/upload-artifact@v4
