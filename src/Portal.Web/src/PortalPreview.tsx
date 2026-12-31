@@ -48,7 +48,6 @@ const navigation = [
   {id:"video",label:"Wideokonferencje",icon:UsersRound},
   {id:"pricing",label:"Pricing",icon:Wallet},
   {id:"audit",label:"Audit Trail",icon:ClipboardList},
-  {id:"settings",label:"Ustawienia",icon:Settings}
 ];
 const money = new Intl.NumberFormat("pl-PL",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 export default function PortalPreview(){
