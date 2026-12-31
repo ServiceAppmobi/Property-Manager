@@ -2,7 +2,7 @@ name: Portal Web CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, portal-mvp-infra]
     paths:
       - "src/Portal.Web/**"
       - ".github/workflows/portal-web-ci.yml"
