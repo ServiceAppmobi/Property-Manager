@@ -1,0 +1,97 @@
+name: Portal API Build and Production Deploy
+
+on:
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - "src/Portal.Api/**"
+      - "infra/mvp/task-definition-api.json"
+      - "infra/mvp/task-definition-migrator.json"
+      - ".github/workflows/portal-api-deploy.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-migrate-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish Portal API
+        run: dotnet publish src/Portal.Api/Portal.Api.csproj --configuration Release --output src/Portal.Api/publish
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::214205820001:role/PortalApi-GitHub-Deploy
+          aws-region: eu-west-2
+
+      - name: Sign in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push immutable API image
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE_URI="$REGISTRY/portal-premium-blue-api-compute-portal-api:$IMAGE_TAG"
+          docker build --pull -f src/Portal.Api/Dockerfile -t "$IMAGE_URI" src/Portal.Api
+          docker push "$IMAGE_URI"
+          echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+      - name: Register Portal database migration task
+        id: migrator
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
+          jq --arg image "$IMAGE_URI" '.containerDefinitions[0].image = $image' infra/mvp/task-definition-migrator.json > /tmp/portal-migrator-task.json
+          TASK_DEFINITION=$(aws ecs register-task-definition --cli-input-json file:///tmp/portal-migrator-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "arn=$TASK_DEFINITION" >> "$GITHUB_OUTPUT"
+
+      - name: Apply pending PostgreSQL migrations
+        env:
+          TASK_DEFINITION: ${{ steps.migrator.outputs.arn }}
+        run: |
+          NETWORK="awsvpcConfiguration={subnets=[subnet-025769c419fc942f7,subnet-005e4417128a9c8d1],securityGroups=[sg-029bbddd4c28012b6],assignPublicIp=DISABLED}"
+          TASK_ARN=$(aws ecs run-task --cluster portal-premium-blue-cluster --launch-type FARGATE --task-definition "$TASK_DEFINITION" --count 1 --network-configuration "$NETWORK" --query 'tasks[0].taskArn' --output text)
+          if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" = "None" ]; then
+            echo "Migration task could not be started."
+            exit 1
+          fi
+          aws ecs wait tasks-stopped --cluster portal-premium-blue-cluster --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster portal-premium-blue-cluster --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            aws ecs describe-tasks --cluster portal-premium-blue-cluster --tasks "$TASK_ARN"
+            echo "Portal database migration failed with exit code: $EXIT_CODE"
+            exit 1
+          fi
+
+      - name: Register Portal API task definition
+        id: api
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.uri }}
+        run: |
+          jq --arg image "$IMAGE_URI" '.containerDefinitions[0].image = $image' infra/mvp/task-definition-api.json > /tmp/portal-api-task.json
+          TASK_DEFINITION=$(aws ecs register-task-definition --cli-input-json file:///tmp/portal-api-task.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "arn=$TASK_DEFINITION" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update isolated Portal API service
+        env:
+          TASK_DEFINITION: ${{ steps.api.outputs.arn }}
+        run: |
+          SERVICE_STATUS=$(aws ecs describe-services --cluster portal-premium-blue-cluster --services portal-premium-blue-api --query 'services[0].status' --output text)
+          NETWORK="awsvpcConfiguration={subnets=[subnet-025769c419fc942f7,subnet-005e4417128a9c8d1],securityGroups=[sg-029bbddd4c28012b6],assignPublicIp=DISABLED}"
+          if [ "$SERVICE_STATUS" = "ACTIVE" ]; then
+            aws ecs update-service --cluster portal-premium-blue-cluster --service portal-premium-blue-api --task-definition "$TASK_DEFINITION" --force-new-deployment
+          else
+            aws ecs create-service --cluster portal-premium-blue-cluster --service-name portal-premium-blue-api --task-definition "$TASK_DEFINITION" --desired-count 1 --launch-type FARGATE --network-configuration "$NETWORK" --load-balancers targetGroupArn=arn:aws:elasticloadbalancing:eu-west-2:214205820001:targetgroup/portal-Porta-X9PCGSVDHFBR/4473a28aa152ffe8,containerName=PortalApi,containerPort=8080 --health-check-grace-period-seconds 120 --deployment-configuration maximumPercent=200,minimumHealthyPercent=100
+          fi
+          aws ecs wait services-stable --cluster portal-premium-blue-cluster --services portal-premium-blue-api
