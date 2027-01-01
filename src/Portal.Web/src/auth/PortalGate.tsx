@@ -234,17 +234,27 @@ export default function PortalGate() {
 
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
 
-  return <main className={`min-h-screen bg-[#F2F4F7] flex items-start justify-center gap-5 p-4 lg:p-6 ${identity&&selected?"":"items-center"}`}>
-    {identity&&selected&&<aside className="hidden lg:flex w-64 shrink-0 min-h-[calc(100vh-3rem)] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sticky top-6">
-      <div className="flex items-center gap-3 px-2 py-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#0F2340] text-white font-extrabold">S</div><div><div className="text-sm font-extrabold tracking-tight text-[#0F2340]">ServiceApp</div><div className="text-[11px] font-semibold text-[#2A9DF4]">PORTAL ZARZĄDCY</div></div></div>
-      <div className="mt-5 rounded-xl bg-[#F2F8FE] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Aktywna wspólnota</p><p className="mt-1 text-sm font-bold text-[#0F2340]">{selected.tenantName}</p><p className="mt-1 text-xs text-slate-500">{selected.countryCode} · {selected.role}</p></div>
-      <nav aria-label="Nawigacja portalu" className="mt-5 flex-1 space-y-1">
-        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Przestrzeń robocza</p>
-        {[["workspace","Przegląd"],["billing","Cennik i rozliczenia"],["cases","Zgłoszenia"],["announcements","Ogłoszenia"],["proposals","Propozycje mieszkańców"],["votes","Głosowania"],["calendar","Rezerwacje i kalendarz"]].map(([id,label],index)=><a key={id} href={`#${id}`} className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-[#EAF6FF] hover:text-[#146AB6]"><span className="grid h-6 w-6 place-items-center rounded-md bg-slate-100 text-[10px] font-bold text-slate-500">{index+1}</span>{label}</a>)}
-      </nav>
-      <div className="border-t border-slate-100 pt-3"><p className="px-2 text-[11px] text-slate-500">{identity.username}</p><button onClick={logout} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50">Wyloguj</button></div>
-    </aside>}
-    <section className={`w-full ${identity&&selected?"max-w-none flex-1 min-w-0":"max-w-xl"} bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8`}>
+  return <main className={`min-h-screen bg-[#F2F4F7] ${identity&&selected?"":"flex items-center justify-center p-4"}`}>
+    {identity&&selected&&<div className="flex min-h-screen w-full">
+      <aside className="hidden lg:block w-[272px] shrink-0 bg-white border-r border-slate-200 p-4 sticky top-0 h-screen overflow-y-auto">
+        <div className="flex items-center justify-between px-1"><div className="flex items-center gap-2"><span className="w-8 h-8 rounded-lg bg-[#2A9DF4] text-white grid place-items-center font-black">S</span><b className="text-lg tracking-tight text-[#0F2340]">ServiceApp</b></div><span className="text-slate-300">×</span></div>
+        <div className="flex items-center gap-3 mt-5 p-2"><div className="w-11 h-11 rounded-full bg-[#0F2340] text-white grid place-items-center font-bold">{identity.username.slice(0,2).toUpperCase()}</div><div className="min-w-0"><b className="text-sm block [overflow-wrap:anywhere] text-slate-800">{identity.username}</b><span className="text-xs text-slate-500">Portal Zarządcy</span></div></div>
+        <div className="flex gap-1 justify-between px-1 mt-2"><span className="p-2 text-slate-400 text-xs">Konto zabezpieczone Cognito</span><button onClick={logout} aria-label="Wyloguj" className="p-2 rounded-lg hover:bg-slate-100 text-slate-500 text-xs font-semibold">Wyloguj</button></div>
+        <div className="mt-5 border rounded-xl p-3 bg-white"><b className="text-sm text-[#0F2340] block">{selected.tenantName}</b><span className="block text-xs text-slate-500 mt-1">{selected.countryCode} · {selected.role}</span></div>
+        <nav className="mt-5">
+          <p className="text-[11px] font-bold tracking-widest text-slate-400 px-2 mb-2">DASHBOARD</p>
+          <a href="#workspace" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold bg-[#EAF6FF] text-[#146AB6]"><span className="w-5 text-center">▦</span>Przegląd</a>
+          <p className="text-[11px] font-bold tracking-widest text-slate-400 px-2 mt-5 mb-2">WEB APPS</p>
+          {[["billing","Cennik i rozliczenia","▤"],["cases","Zgłoszenia","▣"],["announcements","Ogłoszenia","◉"],["proposals","Propozycje mieszkańców","✦"],["votes","Głosowania","✓"]].map(([id,label,icon])=><a key={id} href={`#${id}`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium text-slate-600 hover:bg-[#EAF6FF] hover:text-[#146AB6]"><span className="w-5 text-center text-slate-400">{icon}</span>{label}</a>)}
+          <p className="text-[11px] font-bold tracking-widest text-slate-400 px-2 mt-5 mb-2">ZARZĄDZANIE CENTRALNE</p>
+          {[["calendar","Rezerwacje i kalendarz","▦"],["facilities","Części wspólne","⌂"]].map(([id,label,icon])=><a key={id} href={`#${id}`} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium text-slate-600 hover:bg-[#EAF6FF] hover:text-[#146AB6]"><span className="w-5 text-center text-slate-400">{icon}</span>{label}</a>)}
+        </nav>
+        <div className="border-t border-slate-100 mt-6 pt-3 text-[11px] text-slate-400">ServiceApp · Portal Zarządcy</div>
+      </aside>
+      <div className="flex-1 min-w-0">
+        <header className="sticky top-0 z-30 bg-[#F2F4F7]/95 backdrop-blur border-b border-slate-200"><div className="px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap gap-3 items-center"><div><p className="text-xs text-slate-500">Aktywna wspólnota</p><p className="font-bold text-[#0F2340]">{selected.tenantName}</p></div><div className="ml-auto flex items-center gap-2"><span className="rounded-full bg-[#0F2340] text-white px-4 py-2 text-xs font-bold">{selected.role}</span><span className="rounded-full border bg-white px-3 py-2 text-xs text-slate-600">{selected.countryCode}</span><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="rounded-lg border bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">{loadingData?"Ładowanie…":"Odśwież"}</button></div></div></header>
+        <div className="px-4 sm:px-6 lg:px-8 py-5 max-w-[1440px] mx-auto">
+    <section className={`w-full ${identity&&selected?"max-w-none":"max-w-xl"} bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8`}>
       <div className="text-xs font-bold tracking-[.18em] text-blue-700 uppercase">Portal Zarządcy</div>
       <h1 className="text-2xl font-bold text-slate-900 mt-2">Bezpieczny dostęp do wspólnoty</h1>
       <p className="text-sm text-slate-600 mt-2">Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera.</p>
@@ -471,5 +481,7 @@ export default function PortalGate() {
       {error && <p role="alert" className="mt-4 text-sm text-red-700 bg-red-50 rounded-lg p-3">{error}</p>}
       <p className="mt-6 text-xs text-slate-400">Sesja i token dostępu są przechowywane przez SDK Cognito. Nie zapisujemy ich w localStorage.</p>
     </section>
+        </div>
+      </div>}
   </main>;
 }
