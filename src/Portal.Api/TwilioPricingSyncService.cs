@@ -243,19 +243,22 @@ public sealed class TwilioPricingSyncService(
             : null;
 
         var bundleEstimates = new List<object>();
+        var anyBundleUnderMargin = false;
         foreach (var bundle in catalog.ChannelBundles.Where(x => x.Channel == "sms"))
         {
             var minimumBundle = policy.CalculateMinimumSellingPrice(
                 localCostPerSegment * bundle.PackageSize,
                 PortalPricingMarginPolicy.MinimumGrossMargin,
                 CurrencyDecimalPlaces(bundle.CurrencyCode));
+            var bundleUnderMargin = bundle.PriceAmount < minimumBundle;
+            anyBundleUnderMargin |= bundleUnderMargin;
             bundleEstimates.Add(new
             {
                 packageSize = bundle.PackageSize,
                 currencyCode = bundle.CurrencyCode,
                 currentPrice = bundle.PriceAmount,
                 minimumPriceAtOneSegmentPerMessage = minimumBundle,
-                status = bundle.PriceAmount < minimumBundle
+                status = bundleUnderMargin
                     ? "under_minimum_margin_one_segment"
                     : "meets_minimum_margin_one_segment"
             });
@@ -268,8 +271,7 @@ public sealed class TwilioPricingSyncService(
                 ? "under_minimum_margin_one_segment"
                 : "meets_minimum_margin_one_segment";
 
-        if (bundleEstimates.Count > 0 && bundleEstimates.Any(x =>
-                x.GetType().GetProperty("status")?.GetValue(x)?.ToString() == "under_minimum_margin_one_segment"))
+        if (anyBundleUnderMargin)
             status = "under_minimum_margin_one_segment";
 
         var note = $"Cost uses the maximum Twilio current_price across outbound carriers ({payload.CurrencyCode}); FX {fxRate.Value} {payload.CurrencyCode}/{catalog.Currency} dated {catalog.FxRateDate?.ToString("yyyy-MM-dd") ?? "same currency"}. The comparison assumes one SMS segment per message. Carrier passthrough fees and multi-segment messages are not yet verified; this is an estimate and is not auto-published.";
