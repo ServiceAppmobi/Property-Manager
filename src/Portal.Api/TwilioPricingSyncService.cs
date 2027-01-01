@@ -4,11 +4,13 @@ using System.Text;
 using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
+using Portal.Api.Pricing;
 
 public sealed class TwilioPricingSyncService(
     IHttpClientFactory httpClientFactory,
     NpgsqlDataSource dataSource,
     IConfiguration configuration,
+    PortalPricingMarginPolicy marginPolicy,
     ILogger<TwilioPricingSyncService> logger) : BackgroundService
 {
     private static readonly string[] Countries =
@@ -97,6 +99,37 @@ public sealed class TwilioPricingSyncService(
                     insert.Parameters.AddWithValue("currency", payload.CurrencyCode);
                     insert.Parameters.AddWithValue("fetched", fetchedAt);
                     await insert.ExecuteNonQueryAsync(ct);
+                }
+
+                var maximumOutboundCost = payload.Rates
+                    .Where(x => x.Direction == "outbound")
+                    .Select(x => x.CurrentPrice)
+                    .DefaultIfEmpty(0m)
+                    .Max();
+                if (maximumOutboundCost <= 0)
+                    throw new InvalidDataException($"Twilio returned no positive outbound SMS cost for {payload.CountryCode}.");
+
+                var minimumRetailPrice = marginPolicy.CalculateMinimumSellingPrice(
+                    maximumOutboundCost, PortalPricingMarginPolicy.MinimumGrossMargin, 4);
+
+                await using (var estimate = new NpgsqlCommand("""
+                    INSERT INTO portal_twilio_sms_margin_estimates
+                      (snapshot_id,country_code,currency_code,maximum_outbound_cost_per_segment,
+                       minimum_retail_per_segment,target_gross_margin,status,validation_note,calculated_at)
+                    VALUES (@snapshot,@country,@currency,@cost,@minimum,@margin,@status,@note,@calculated)
+                    """, connection, transaction))
+                {
+                    estimate.Parameters.AddWithValue("snapshot", snapshotId);
+                    estimate.Parameters.AddWithValue("country", payload.CountryCode);
+                    estimate.Parameters.AddWithValue("currency", payload.CurrencyCode);
+                    estimate.Parameters.AddWithValue("cost", maximumOutboundCost);
+                    estimate.Parameters.AddWithValue("minimum", minimumRetailPrice);
+                    estimate.Parameters.AddWithValue("margin", PortalPricingMarginPolicy.MinimumGrossMargin);
+                    estimate.Parameters.AddWithValue("status", "requires_fx_segment_carrier_validation");
+                    estimate.Parameters.AddWithValue("note",
+                        "Floor uses the maximum Twilio current_price across carriers and assumes one SMS segment. Confirm carrier passthrough fees, segment multipliers and local-currency FX before publishing.");
+                    estimate.Parameters.AddWithValue("calculated", fetchedAt);
+                    await estimate.ExecuteNonQueryAsync(ct);
                 }
             }
 
