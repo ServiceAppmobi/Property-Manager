@@ -212,20 +212,7 @@ export default function PortalGate() {
       identity ? <div className="mt-6">
         <p className="text-sm text-slate-600">Zalogowano jako <b>{identity.username}</b>.</p>
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
-        {identity.memberships.length===0 ? <section className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-white p-3 text-blue-700"><span aria-hidden="true" className="text-xl">⌂</span></div>
-            <div>
-              <h2 className="font-semibold text-slate-900">Witamy w Portalu Zarządcy</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">Twoje konto jest aktywne. Nie musisz mieć już przypisanej wspólnoty, aby korzystać z Portalu. Jeśli dopiero zaczynasz, brak wspólnoty jest normalnym etapem.</p>
-            </div>
-          </div>
-          <div className="mt-4 rounded-xl border border-blue-100 bg-white p-4">
-            <h3 className="text-sm font-semibold text-slate-900">Pierwszy krok: utworzenie wspólnoty</h3>
-            <p className="mt-1 text-sm text-slate-600">Po utworzeniu wspólnoty i powiązaniu Twojego konta z nią w Dynamics CRM pojawi się ona automatycznie na tej stronie. Nie potrzebujesz zaproszenia od innego administratora.</p>
-            <p className="mt-3 text-xs text-slate-500">Na tym etapie Portal nie udostępnia jeszcze formularza tworzenia wspólnoty. Sam brak członkostwa nie blokuje jednak zalogowania ani dostępu do tego panelu startowego.</p>
-          </div>
-        </section> :
+        {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
           <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
