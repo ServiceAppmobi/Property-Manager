@@ -53,6 +53,15 @@ export default function PortalGate() {
     return {date,bookings:dayBookings};
   });
 
+  const pricingBundleAudits = (() => {
+    if (!pricingAudit) return [] as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    try {
+      return JSON.parse(pricingAudit.bundleEstimatesJson) as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    } catch {
+      return [];
+    }
+  })();
+
   async function refreshMemberships(){
     const next=await loadPortalIdentity();
     setIdentity(next);
@@ -314,9 +323,16 @@ export default function PortalGate() {
                </div>}
              </div>
              {pricingAudit.fxRateDate&&<p className="mt-2 text-xs text-slate-500">Kurs FX: {pricingAudit.fxRate} · data: {pricingAudit.fxRateDate}</p>}
-             {pricingAudit.bundleEstimatesJson!=="[]"&&<div className="mt-3">
+             {pricingBundleAudits.length>0&&<div className="mt-3">
                <p className="text-xs font-semibold text-slate-700">Kontrola pakietów przy 100% wykorzystaniu (1 segment / wiadomość)</p>
-               <pre className="mt-1 overflow-x-auto rounded-lg bg-white p-2 text-[11px] text-slate-700">{pricingAudit.bundleEstimatesJson}</pre>
+               <div className="mt-1 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-3">
+                 {pricingBundleAudits.map(bundle=><div key={bundle.packageSize} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                   <span className="font-medium">{bundle.packageSize} SMS / miesiąc</span>
+                   <span>Aktualnie: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.currentPrice)}</span>
+                   <span>Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.minimumPriceAtOneSegmentPerMessage)}</span>
+                   <span className={bundle.status.startsWith("under_")?"font-semibold text-red-700":"font-semibold text-amber-700"}>{bundle.status}</span>
+                 </div>)}
+               </div>
              </div>}
              <p className="mt-3 text-xs leading-5 text-slate-600">{pricingAudit.validationNote}</p>
              <p className="mt-2 text-xs font-semibold text-amber-800">{pricingAudit.isPublishable?"Cennik może być publikowany.":"Automatyczna publikacja zablokowana do czasu weryfikacji kosztów operatorów i liczby segmentów."}</p>
