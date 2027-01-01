@@ -35,7 +35,7 @@ jobs:
           from pathlib import Path
           p=Path('/tmp/marketing-full/App.tsx')
           s=p.read_text()
-           s=s.replace('Nowe hasło tymczasowe<input value={authNewPassword}', 'Nowe hasło tymczasowe<input type="password" value={authNewPassword}')
+          s=s.replace('Nowe hasło tymczasowe<input value={authNewPassword}', 'Nowe hasło tymczasowe<input type="password" value={authNewPassword}')
           s=s.replace('useState<"site" | "login" | "console">("site")', 'useState<string>("site")')
           s=s.replace('  async function handleLogin(e: React.FormEvent) {', '  function handleDemo() { openModernization(); }\n  async function handleLogin(e: React.FormEvent) {')
           s=s.replace('{ac.approver}', '{acSettings.approver}')
