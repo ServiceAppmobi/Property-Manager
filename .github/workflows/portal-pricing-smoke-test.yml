@@ -1,0 +1,72 @@
+name: Verify deployed Portal pricing endpoints
+on:
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - ".github/workflows/portal-pricing-smoke-test.yml"
+      - "infra/mvp/task-definition-api.json"
+permissions:
+  contents: read
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Portal API readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent --show-error https://portal-api.serviceapp.mobi/health/ready -o /tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Portal API readiness endpoint did not become healthy."
+          exit 1
+      - name: Verify pricing is either available for the correct account or safely blocked
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          for attempt in $(seq 1 36); do
+            status=$(curl --silent --show-error --output /tmp/pricing-br.json --write-out "%{http_code}" \
+              "https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=BR" || true)
+            if [ "$status" = "200" ] || [ "$status" = "503" ]; then break; fi
+            sleep 10
+          done
+          if [ "$status" = "503" ]; then
+            echo "Stripe pricing is safely blocked until the dedicated Hexagon DSD live key is configured."
+            cat /tmp/pricing-br.json || true
+            exit 0
+          fi
+          if [ "$status" != "200" ]; then
+            echo "Unexpected Brazil pricing HTTP status: $status"
+            cat /tmp/pricing-br.json || true
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, urllib.request
+          br = json.load(open("/tmp/pricing-br.json", encoding="utf-8"))
+          assert br.get("countryCode") == "BR", br
+          assert br.get("pricingAvailable") is True, br
+          assert br.get("subscriptionPricingAvailable") is True, br
+          assert br.get("smsPricingPublishable") is False, br
+          assert br.get("whatsappPricingPublishable") is False, br
+          assert br.get("currency") == "BRL", br
+          req = urllib.request.Request("https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=ES")
+          with urllib.request.urlopen(req, timeout=30) as response:
+              es = json.load(response)
+          assert es.get("countryCode") == "ES", es
+          assert es.get("pricingAvailable") is False, es
+          assert es.get("subscriptionPricingAvailable") is False, es
+          assert not es.get("plans"), es
+          assert es.get("currency") != "BRL", es
+          print({
+              "brazilCurrency": br.get("currency"),
+              "brazilPlans": len(br.get("plans", [])),
+              "smsPublishable": br.get("smsPricingPublishable"),
+              "whatsappPublishable": br.get("whatsappPricingPublishable"),
+              "spainPricingAvailable": es.get("pricingAvailable")
+          })
+          PY

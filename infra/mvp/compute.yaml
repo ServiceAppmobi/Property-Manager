@@ -1,0 +1,219 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Portal API container foundation — separate immutable ECR, IAM roles, logs,
+  Fargate task definition and IP target group for the dedicated Portal API ALB.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: Dedicated Portal API image and Fargate task-definition family; target group is used only by the separate Portal API ALB.
+    must:
+      - Never reuse or update the ServiceApp mobile ECR repository or task-definition family.
+      - Task role and execution role must remain separate.
+      - Runtime task role starts with no broad permissions; add only verified Portal requirements.
+      - The task target group must be IP type for Fargate awsvpc networking.
+      - Never attach the Portal target group to the existing mobile ALB or change mobile listener rules.
+      - The dedicated Portal API ALB may forward to this target group only after the `/health/ready` check is healthy.
+    ref:
+      - at: infra/mvp/source-audit.md
+        has: Recovered source currently lacks build metadata, container port and health endpoint
+        scope: shared
+      - at: infra/mvp/architecture.md
+        has: Portal compute and network isolation requirements
+        scope: shared
+      - at: infra/mvp/README.md
+        has: Infrastructure boundaries and deployment gates
+        scope: shared
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-80de98e8
+  ApplicationPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: Confirm from the Portal API source and Dockerfile before deployment.
+  HealthCheckPath:
+    Type: String
+    MinLength: 1
+    Description: Confirm an unauthenticated liveness endpoint from the Portal API source before deployment.
+  ContainerImageUri:
+    Type: String
+    MinLength: 1
+    Description: Immutable ECR image URI built from the verified Portal API source.
+
+Resources:
+  PortalApiRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub '${AWS::StackName}-portal-api'
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+        - Key: Component
+          Value: API
+
+  PortalApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/${AWS::StackName}/portal-api'
+      RetentionInDays: 30
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+
+  PortalTaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*'
+      Policies:
+        - PolicyName: !Sub '${AWS::StackName}-portal-task-execution'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrAuthorization
+                Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: PullPortalImageOnly
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                Resource: !GetAtt PortalApiRepository.Arn
+              - Sid: WritePortalLogsOnly
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub '${PortalApiLogGroup.Arn}:*'
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+        - Key: Component
+          Value: ECS-ExecutionRole
+
+  PortalTaskRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Runtime identity for Portal application code. Intentionally has no permissions until Dynamics, SharePoint and other required AWS access are explicitly scoped.
+        must:
+          - Never attach mobile API, mobile RDS or broad administrator policies.
+          - Dynamics access must be read-only and entity-scoped.
+          - SharePoint access must use Sites.Selected with site-level read grants.
+          - Database access must use the dedicated Portal DB identity, not the RDS master account.
+        mutable: change-with-constraints
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:*'
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+        - Key: Component
+          Value: ECS-TaskRole
+
+  PortalApiTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      TargetType: ip
+      Protocol: HTTP
+      Port: !Ref ApplicationPort
+      HealthCheckEnabled: true
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: traffic-port
+      HealthCheckPath: !Ref HealthCheckPath
+      Matcher:
+        HttpCode: '200-399'
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+
+  PortalApiTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${AWS::StackName}-portal-api'
+      Cpu: '512'
+      Memory: '1024'
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt PortalTaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt PortalTaskRole.Arn
+      ContainerDefinitions:
+        - Name: PortalApi
+          Image: !Ref ContainerImageUri
+          Essential: true
+          PortMappings:
+            - ContainerPort: !Ref ApplicationPort
+              Protocol: tcp
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref PortalApiLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: portal
+      Tags:
+        - Key: Project
+          Value: Portal-MVP
+
+Outputs:
+  PortalEcrRepositoryUri:
+    Description: Dedicated immutable ECR repository URI.
+    Value: !GetAtt PortalApiRepository.RepositoryUri
+  PortalEcrRepositoryArn:
+    Description: Dedicated ECR repository ARN.
+    Value: !GetAtt PortalApiRepository.Arn
+  PortalTaskDefinitionArn:
+    Description: Portal API Fargate task-definition ARN.
+    Value: !Ref PortalApiTaskDefinition
+  PortalTaskRoleArn:
+    Description: Portal API runtime task role ARN.
+    Value: !GetAtt PortalTaskRole.Arn
+  PortalExecutionRoleArn:
+    Description: Portal API task execution role ARN.
+    Value: !GetAtt PortalTaskExecutionRole.Arn
+  PortalLogGroupName:
+    Description: Portal API CloudWatch log group.
+    Value: !Ref PortalApiLogGroup
+  PortalTargetGroupArn:
+    Description: Dedicated IP target group for the isolated Portal API ALB.
+    Value: !Ref PortalApiTargetGroup

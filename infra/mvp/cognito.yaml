@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Dedicated Cognito User Pool for Portal Zarzadcy. No mobile app identity resources are reused.
+
+Parameters:
+  PortalName:
+    Type: String
+    Default: portal-zarzadcy
+  CallbackUrl:
+    Type: String
+    Default: https://serviceapp.mobi/portal/auth/callback
+    Description: Confirm the deployed Portal callback URL before production use.
+  LogoutUrl:
+    Type: String
+    Default: https://serviceapp.mobi/portal/
+    Description: Confirm the deployed Portal logout URL before production use.
+
+Resources:
+  PortalUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    Properties:
+      UserPoolName: !Sub '${PortalName}-users'
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Zaproszenie do Portalu Zarzadcy
+          EmailMessage: 'Witaj {username}. Otrzymales zaproszenie do Portalu Zarzadcy. Twoj tymczasowy kod to {####}.'
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+          TemporaryPasswordValidityDays: 3
+      MfaConfiguration: OPTIONAL
+      EnabledMfas:
+        - SOFTWARE_TOKEN_MFA
+      UserPoolAddOns:
+        AdvancedSecurityMode: ENFORCED
+      Schema:
+        - Name: tenant_hint
+          AttributeDataType: String
+          Mutable: true
+          Required: false
+      DeletionProtection: ACTIVE
+      UserPoolTags:
+        Project: Portal-MVP
+        Component: Authentication
+
+  PortalWebAppClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub '${PortalName}-web'
+      UserPoolId: !Ref PortalUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      RefreshTokenRotation:
+        Feature: ENABLED
+        RetryGracePeriodSeconds: 10
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+      SupportedIdentityProviders:
+        - COGNITO
+      CallbackURLs:
+        - !Ref CallbackUrl
+      LogoutURLs:
+        - !Ref LogoutUrl
+      AllowedOAuthFlowsUserPoolClient: false
+
+Outputs:
+  PortalUserPoolId:
+    Value: !Ref PortalUserPool
+  PortalUserPoolArn:
+    Value: !GetAtt PortalUserPool.Arn
+  PortalWebAppClientId:
+    Value: !Ref PortalWebAppClient
+  PortalCognitoAuthority:
+    Value: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${PortalUserPool}'

@@ -1,0 +1,260 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Portal MVP private networking — dedicated task and database subnets in the
+  existing ALB VPC, with per-AZ NAT egress and isolated security groups.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: Existing ALB VPC -> Portal-only private subnets -> Fargate + PostgreSQL; NAT egress for Microsoft Graph and AWS APIs.
+    must:
+      - Do not change existing ALB, listeners, default actions, mobile target groups, mobile ECS service, or mobile SQL Server RDS.
+      - Only the dedicated Portal API ALB security group may reach the Portal task port.
+      - Only the Portal task security group may reach PostgreSQL on TCP 5432.
+      - Portal database must not be publicly accessible.
+      - No public IPs on Portal tasks or database.
+    ref:
+      - at: infra/mvp/discovery.md
+        has: Verified VPC, public subnet, ALB and existing-service inventory
+        scope: shared
+      - at: infra/mvp/architecture.md
+        has: Portal architecture and security boundaries
+        scope: shared
+      - at: infra/mvp/README.md
+        has: MVP constraints and deployment gates
+        scope: shared
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-80de98e8
+    Description: Existing VPC containing the production ALB; do not replace with a new VPC.
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-941286ee
+    Description: Existing public subnet in eu-west-2a for the Portal NAT gateway.
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-d1d40e9d
+    Description: Existing public subnet in eu-west-2b for the Portal NAT gateway.
+  AvailabilityZoneA:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: eu-west-2a
+  AvailabilityZoneB:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: eu-west-2b
+  PrivateSubnetACidr:
+    Type: String
+    Default: 172.31.64.0/20
+    Description: Non-overlapping private subnet CIDR in the existing VPC.
+  PrivateSubnetBCidr:
+    Type: String
+    Default: 172.31.80.0/20
+    Description: Non-overlapping private subnet CIDR in the existing VPC.
+  AlbSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Default: sg-091ede7e33a14722c
+    Description: Dedicated Portal API ALB security group; referenced only, never modified.
+  ApplicationPort:
+    Type: Number
+    MinValue: 1
+    MaxValue: 65535
+    Description: Must be confirmed from the recovered Portal API container source before deployment.
+
+Resources:
+  PortalPrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      AvailabilityZone: !Ref AvailabilityZoneA
+      CidrBlock: !Ref PrivateSubnetACidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-private-a'
+        - Key: Project
+          Value: Portal-MVP
+        - Key: NetworkTier
+          Value: private
+
+  PortalPrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      AvailabilityZone: !Ref AvailabilityZoneB
+      CidrBlock: !Ref PrivateSubnetBCidr
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-private-b'
+        - Key: Project
+          Value: Portal-MVP
+        - Key: NetworkTier
+          Value: private
+
+  PortalNatEipA:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-nat-eip-a'
+
+  PortalNatEipB:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-nat-eip-b'
+
+  PortalNatGatewayA:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt PortalNatEipA.AllocationId
+      SubnetId: !Ref PublicSubnetA
+      ConnectivityType: public
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-nat-a'
+
+  PortalNatGatewayB:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt PortalNatEipB.AllocationId
+      SubnetId: !Ref PublicSubnetB
+      ConnectivityType: public
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-nat-b'
+
+  PortalPrivateRouteTableA:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-private-rt-a'
+
+  PortalPrivateRouteTableB:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-private-rt-b'
+
+  PortalPrivateDefaultRouteA:
+    Type: AWS::EC2::Route
+    DependsOn: PortalNatGatewayA
+    Properties:
+      RouteTableId: !Ref PortalPrivateRouteTableA
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref PortalNatGatewayA
+
+  PortalPrivateDefaultRouteB:
+    Type: AWS::EC2::Route
+    DependsOn: PortalNatGatewayB
+    Properties:
+      RouteTableId: !Ref PortalPrivateRouteTableB
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref PortalNatGatewayB
+
+  PortalPrivateSubnetAssociationA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PortalPrivateSubnetA
+      RouteTableId: !Ref PortalPrivateRouteTableA
+
+  PortalPrivateSubnetAssociationB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PortalPrivateSubnetB
+      RouteTableId: !Ref PortalPrivateRouteTableB
+
+  PortalTaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Portal Fargate tasks; inbound only from the existing ALB.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !Ref ApplicationPort
+          ToPort: !Ref ApplicationPort
+          SourceSecurityGroupId: !Ref AlbSecurityGroupId
+          Description: Application traffic from the existing ALB only.
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-task-sg'
+        - Key: Project
+          Value: Portal-MVP
+
+  PortalDatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Portal PostgreSQL; only Portal Fargate tasks may connect.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !GetAtt PortalTaskSecurityGroup.GroupId
+          Description: PostgreSQL from the Portal task security group only.
+      SecurityGroupEgress: []
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-postgres-sg'
+        - Key: Project
+          Value: Portal-MVP
+
+  PortalTaskHttpsEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !GetAtt PortalTaskSecurityGroup.GroupId
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      CidrIp: 0.0.0.0/0
+      Description: HTTPS egress via private-subnet NAT for AWS APIs and Microsoft Graph.
+
+  PortalTaskDatabaseEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !GetAtt PortalTaskSecurityGroup.GroupId
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      DestinationSecurityGroupId: !GetAtt PortalDatabaseSecurityGroup.GroupId
+      Description: PostgreSQL access to the dedicated Portal database only.
+
+  PortalDatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets dedicated to the Portal PostgreSQL database.
+      SubnetIds:
+        - !Ref PortalPrivateSubnetA
+        - !Ref PortalPrivateSubnetB
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-postgres-subnets'
+        - Key: Project
+          Value: Portal-MVP
+
+Outputs:
+  PortalPrivateSubnetAId:
+    Description: Private subnet A for the Portal ECS service and RDS database.
+    Value: !Ref PortalPrivateSubnetA
+  PortalPrivateSubnetBId:
+    Description: Private subnet B for the Portal ECS service and RDS database.
+    Value: !Ref PortalPrivateSubnetB
+  PortalTaskSecurityGroupId:
+    Description: Security group for the dedicated Portal ECS tasks.
+    Value: !GetAtt PortalTaskSecurityGroup.GroupId
+  PortalDatabaseSecurityGroupId:
+    Description: Security group for the dedicated Portal PostgreSQL database.
+    Value: !GetAtt PortalDatabaseSecurityGroup.GroupId
+  PortalDatabaseSubnetGroupName:
+    Description: DB subnet group name for the separate Portal PostgreSQL instance.
+    Value: !Ref PortalDatabaseSubnetGroup

@@ -5,10 +5,10 @@ on:
       - "Portal+Zarzadcy+Nieruchomosci+Konsola.tar.gz"
       - "Serviceapp+Nowoczesna+Strona+Www.tar.gz"
       - ".github/workflows/recover-source.yml"
-    branches: [main]
+    branches: [main, portal-mvp-infra]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   inspect-and-package:
     runs-on: ubuntu-latest
@@ -48,3 +48,16 @@ jobs:
             recovered-files.txt
           if-no-files-found: error
           retention-days: 7
+
+      - name: Commit recovered Portal UI source to the isolated branch
+        run: |
+          mkdir -p src/Portal.Web/src
+          cp recovered/portal/App.tsx src/Portal.Web/src/App.tsx
+          cp recovered/portal/index.css src/Portal.Web/src/index.css
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/Portal.Web/src/App.tsx src/Portal.Web/src/index.css
+          if ! git diff --cached --quiet; then
+            git commit -m "Recover original Portal UI source"
+            git push
+          fi
