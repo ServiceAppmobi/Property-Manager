@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type BookingItem, type BookingStatusHistoryItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
+import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -22,6 +22,8 @@ export default function PortalGate() {
   const [bookingHistory,setBookingHistory]=useState<Record<string,BookingStatusHistoryItem[]>>({});
   const [historyOpen,setHistoryOpen]=useState<Record<string,boolean>>({});
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
+  const [cases,setCases]=useState<CaseItem[]>([]),[announcements,setAnnouncements]=useState<AnnouncementItem[]>([]),[proposals,setProposals]=useState<ProposalItem[]>([]),[votes,setVotes]=useState<VoteItem[]>([]);
+  const [caseTitle,setCaseTitle]=useState(""),[announcementTitle,setAnnouncementTitle]=useState(""),[announcementBody,setAnnouncementBody]=useState(""),[proposalTitle,setProposalTitle]=useState(""),[proposalDescription,setProposalDescription]=useState(""),[voteTitle,setVoteTitle]=useState(""),[voteDescription,setVoteDescription]=useState(""),[voteOptions,setVoteOptions]=useState(["",""]),[voteEndsAt,setVoteEndsAt]=useState("");
   const [bookingFacility,setBookingFacility]=useState("");
   const [bookingStarts,setBookingStarts]=useState("");
   const [bookingEnds,setBookingEnds]=useState("");
@@ -86,17 +88,24 @@ export default function PortalGate() {
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
     setLoadingData(true); setModuleError(null);
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    const results=await Promise.allSettled([client.listCommonAreas(),client.listBookings(),client.listFacilityBlocks()]);
+    const results=await Promise.allSettled([client.listCommonAreas(),client.listBookings(),client.listFacilityBlocks(),client.listCases(),client.listAnnouncements(),client.listProposals(),client.listVotes()]);
     if(results[0].status==="fulfilled") setCommonAreas(results[0].value);
     else setCommonAreas([]);
     if(results[1].status==="fulfilled") setBookings(results[1].value);
     else setBookings([]);
-    if(results[2].status==="fulfilled") setBlocks(results[2].value);
-    else setBlocks([]);
+    if(results[2].status==="fulfilled") setBlocks(results[2].value); else setBlocks([]);
+    if(results[3].status==="fulfilled") setCases(results[3].value); else setCases([]);
+    if(results[4].status==="fulfilled") setAnnouncements(results[4].value); else setAnnouncements([]);
+    if(results[5].status==="fulfilled") setProposals(results[5].value); else setProposals([]);
+    if(results[6].status==="fulfilled") setVotes(results[6].value); else setVotes([]);
     const failures:string[]=[];
     if(results[0].status==="rejected") failures.push("części wspólnych");
     if(results[1].status==="rejected") failures.push("rezerwacji");
     if(results[2].status==="rejected") failures.push("blokad obiektów");
+    if(results[3].status==="rejected") failures.push("zgłoszeń");
+    if(results[4].status==="rejected") failures.push("ogłoszeń");
+    if(results[5].status==="rejected") failures.push("propozycji");
+    if(results[6].status==="rejected") failures.push("głosowań");
     if(failures.length) setModuleError("Nie udało się pobrać danych Portalu: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
     setLoadingData(false);
   }
@@ -184,6 +193,14 @@ export default function PortalGate() {
     try{await client.updateBookingStatus(bookingId,status);await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu rezerwacji.");}
   }
+
+  async function createCase(){if(!selected||!identity||!caseTitle.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createCase({title:caseTitle.trim()});setCaseTitle("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd zgłoszenia.");}}
+  async function changeCaseStatus(id:string,status:"open"|"in_progress"|"resolved"|"closed"){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.updateCaseStatus(id,status);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd statusu zgłoszenia.");}}
+  async function createAnnouncement(){if(!selected||!identity||!announcementTitle.trim()||!announcementBody.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createAnnouncement({title:announcementTitle.trim(),body:announcementBody.trim(),publishImmediately:true});setAnnouncementTitle("");setAnnouncementBody("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd ogłoszenia.");}}
+  async function createProposal(){if(!selected||!identity||!proposalTitle.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createProposal({title:proposalTitle.trim(),description:proposalDescription.trim()});setProposalTitle("");setProposalDescription("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd propozycji.");}}
+  async function createVote(){if(!selected||!identity||!voteTitle.trim())return;const options=voteOptions.map(x=>x.trim()).filter(Boolean);if(options.length<2){setModuleError("Wymagane są co najmniej dwie opcje.");return;}const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createVote({title:voteTitle.trim(),description:voteDescription.trim(),options,endsAt:voteEndsAt?new Date(voteEndsAt).toISOString():null});setVoteTitle("");setVoteDescription("");setVoteOptions(["",""]);setVoteEndsAt("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd głosowania.");}}
+  async function castVote(voteId:string,optionId:string){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.castVote(voteId,optionId);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Nie udało się oddać głosu.");}}
+
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -218,6 +235,23 @@ export default function PortalGate() {
             <p className="text-xs text-blue-800 mt-1">Zgłoszenia, ogłoszenia, propozycje, głosowania, mieszkańcy i dokumenty pozostają zarządzane w CRM. Integracja odczytowa CRM nie jest jeszcze podłączona w tej wersji Portalu.</p>
           </div>
           <section className="mt-4 rounded-xl border p-3">
+
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>
+            {cases.map(x=><div key={x.id} className="mt-2 border-b pb-2 text-xs"><b>{x.reference} · {x.title}</b><span className="ml-2 text-slate-500">{x.status}</span>{(selected.role==="manager"||selected.role==="board")&&<div className="mt-1 flex gap-3">{x.status==="open"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"in_progress")} className="text-blue-700 underline">W realizacji</button>}{["open","in_progress"].includes(x.status)&&<button type="button" onClick={()=>changeCaseStatus(x.id,"resolved")} className="text-blue-700 underline">Rozwiąż</button>}{x.status==="resolved"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"closed")} className="text-blue-700 underline">Zamknij</button>}</div>}</div>)}
+            {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createCase();}} className="mt-2 flex gap-2"><input value={caseTitle} onChange={e=>setCaseTitle(e.target.value)} maxLength={180} required className="input min-w-0 flex-1" placeholder="Temat zgłoszenia"/><button className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>
+            {announcements.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><p className="text-xs text-slate-600 whitespace-pre-wrap">{x.body}</p><p className="text-[11px] text-slate-400">{new Date(x.publishedAt).toLocaleString()}</p></article>)}
+            {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-2 grid gap-2"><input value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł"/><textarea value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} maxLength={12000} required className="input" placeholder="Treść"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Opublikuj</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Propozycje mieszkańców ({proposals.length})</b>
+            {proposals.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><span className="ml-2 text-xs text-slate-500">{x.status}</span><p className="text-xs text-slate-600">{x.description}</p></article>)}
+            {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createProposal();}} className="mt-2 grid gap-2"><input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł propozycji"/><textarea value={proposalDescription} onChange={e=>setProposalDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj propozycję</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>
+            {votes.map(v=><article key={v.id} className="mt-2 border-b pb-2"><b className="text-sm">{v.title}</b><span className="ml-2 text-xs text-slate-500">{v.status}</span><p className="text-xs text-slate-600">{v.description}</p>{v.options.map(o=><div key={o.id} className="mt-1 flex justify-between rounded bg-slate-50 p-2 text-xs"><span>{o.label} · {o.voteCount}</span>{v.status==="open"&&!v.hasVoted?<button type="button" onClick={()=>castVote(v.id,o.id)} className="text-blue-700 underline">Głosuj</button>:o.isMyOption?<span>Twój wybór</span>:null}</div>)}</article>)}
+            {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createVote();}} className="mt-2 grid gap-2"><input value={voteTitle} onChange={e=>setVoteTitle(e.target.value)} maxLength={180} required className="input" placeholder="Temat głosowania"/><textarea value={voteDescription} onChange={e=>setVoteDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/>{voteOptions.map((o,i)=><input key={i} value={o} onChange={e=>setVoteOptions(a=>a.map((v,j)=>i===j?e.target.value:v))} maxLength={180} required className="input" placeholder={"Opcja "+(i+1)}/>)}{voteOptions.length<8&&<button type="button" onClick={()=>setVoteOptions(a=>[...a,""])} className="text-left text-xs text-blue-700 underline">Dodaj opcję</button>}{voteOptions.length>2&&<button type="button" onClick={()=>setVoteOptions(a=>a.slice(0,-1))} className="text-left text-xs underline">Usuń opcję</button>}<label className="text-xs">Termin końcowy (opcjonalnie)<input type="datetime-local" value={voteEndsAt} onChange={e=>setVoteEndsAt(e.target.value)} className="input mt-1"/></label><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Utwórz głosowanie</button></form>}
+          </section>
             <div className="flex items-center justify-between gap-2"><b className="text-sm">Części wspólne i obiekty ({commonAreas.length})</b><span className="text-xs text-slate-500">Zarządzanie w Portalu</span></div>
             <div className="mt-2 grid sm:grid-cols-2 gap-2">
               {commonAreas.map(area=><article key={area.id} className="rounded-lg border p-2 text-xs">
