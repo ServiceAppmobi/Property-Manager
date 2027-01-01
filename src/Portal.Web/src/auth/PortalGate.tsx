@@ -482,6 +482,7 @@ export default function PortalGate() {
       <p className="mt-6 text-xs text-slate-400">Sesja i token dostępu są przechowywane przez SDK Cognito. Nie zapisujemy ich w localStorage.</p>
     </section>
         </div>
-      </div>}
+      </div>
+    </div>}
   </main>;
 }
