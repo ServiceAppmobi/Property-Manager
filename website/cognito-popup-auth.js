@@ -109,11 +109,13 @@
     if (!(form instanceof HTMLFormElement)) return;
     const email=form.querySelector('input[type="email"]');
     const password=form.querySelector('input[type="password"]');
-    if (email && password && form.closest('[role="dialog"]')) {
-      event.preventDefault(); event.stopImmediatePropagation(); void submitLogin(form); return;
+    const challengeForm = Boolean(form.querySelector("[data-cognito-challenge]"));
+    const fieldCount = form.querySelectorAll("input,select,textarea").length;
+    if (email && password && fieldCount>2 && !challengeForm) {
+      event.preventDefault(); event.stopImmediatePropagation(); message(form,t("invite")); return;
     }
-    if (email && password && form.querySelectorAll("input,select,textarea").length>2) {
-      event.preventDefault(); event.stopImmediatePropagation(); message(form,t("invite"));
+    if (email && password && (challengeForm || form.closest('[role="dialog"]'))) {
+      event.preventDefault(); event.stopImmediatePropagation(); void submitLogin(form); return;
     }
   },true);
 })();
