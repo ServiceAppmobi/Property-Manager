@@ -82,7 +82,8 @@ public sealed class TwilioPricingSyncService(
                     {
                         catalog = await stripeCatalog.GetWebsiteCatalogAsync(payload.CountryCode, ct);
                     }
-                    catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException)
+                    catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException ||
+                        ex is TaskCanceledException && !ct.IsCancellationRequested)
                     {
                         stripeCatalogAvailable = false;
                         logger.LogWarning(ex, "Stripe catalogue unavailable during Twilio margin audit; storing provider-currency floor only.");
