@@ -49,6 +49,25 @@ export interface PortalPricingCatalog {
   catalogVersion: string;
 }
 
+export interface PortalPricingMarginAudit {
+  countryCode: string;
+  providerCurrency: string;
+  maximumOutboundCostPerSegment: number;
+  minimumRetailPerSegment: number;
+  localCurrencyCode: string | null;
+  fxRate: number | null;
+  fxRateDate: string | null;
+  minimumRetailPerSegmentLocal: number | null;
+  currentOveragePriceLocal: number | null;
+  estimatedGrossMargin: number | null;
+  bundleEstimatesJson: string;
+  isPublishable: boolean;
+  targetGrossMargin: number;
+  status: string;
+  validationNote: string;
+  calculatedAt: string;
+}
+
 export interface PortalSession {
   accessToken: string;
   tenantId: string;
@@ -214,6 +233,10 @@ export class PortalApiClient {
 
   getPricingCatalog(): Promise<PortalPricingCatalog> {
     return this.request("/api/v1/pricing/catalog");
+  }
+
+  getPricingMarginAudit(): Promise<PortalPricingMarginAudit> {
+    return this.request("/api/v1/pricing/margin-audit");
   }
 
   updateTenantTimeZone(timeZone: string): Promise<void> {
