@@ -1,5 +1,5 @@
 import { Amplify } from "aws-amplify";
-import { confirmSignIn, fetchAuthSession, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
+import { confirmSignIn, confirmSignUp, fetchAuthSession, getCurrentUser, resendSignUpCode, resetPassword, confirmResetPassword, signIn, signOut, signUp } from "aws-amplify/auth";
 
 const region = import.meta.env.VITE_AWS_REGION || "eu-west-2";
 const userPoolId = import.meta.env.VITE_COGNITO_USER_POOL_ID;
@@ -68,6 +68,34 @@ export function cognitoConfigurationError(): string | null {
   if (!userPoolId.startsWith(region + "_")) return "Identyfikator User Pool nie odpowiada skonfigurowanemu regionowi AWS.";
   return null;
 }
+export async function portalSignUp(email: string, password: string) {
+  return signUp({
+    username: email.trim().toLowerCase(),
+    password,
+    options: { userAttributes: { email: email.trim().toLowerCase() }, autoSignIn: false },
+  });
+}
+
+export async function portalConfirmSignUp(email: string, code: string) {
+  return confirmSignUp({ username: email.trim().toLowerCase(), confirmationCode: code.trim() });
+}
+
+export async function portalResendSignUpCode(email: string) {
+  return resendSignUpCode({ username: email.trim().toLowerCase() });
+}
+
+export async function portalStartPasswordReset(email: string) {
+  return resetPassword({ username: email.trim().toLowerCase() });
+}
+
+export async function portalCompletePasswordReset(email: string, code: string, password: string) {
+  return confirmResetPassword({
+    username: email.trim().toLowerCase(),
+    confirmationCode: code.trim(),
+    newPassword: password,
+  });
+}
+
 export async function portalSignIn(email: string, password: string) {
   return Promise.race([
     signIn({ username: email.trim(), password }),

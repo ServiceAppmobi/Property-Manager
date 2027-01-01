@@ -38,5 +38,8 @@ jobs:
       - name: Build Portal UI
         working-directory: src/Portal.Web
         env:
+          VITE_AWS_REGION: eu-west-2
+          VITE_COGNITO_USER_POOL_ID: eu-west-2_hoZ1Sorrm
+          VITE_COGNITO_APP_CLIENT_ID: 5ndb0md7s2ltq8me8v7r96l92e
           VITE_PORTAL_API_BASE_URL: https://portal-api.serviceapp.mobi
         run: npm run build

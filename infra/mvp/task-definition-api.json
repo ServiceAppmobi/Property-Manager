@@ -34,11 +34,11 @@
         },
         {
           "name": "COGNITO_AUTHORITY",
-          "value": "https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_cXU1ZWXEZ"
+          "value": "https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_hoZ1Sorrm"
         },
         {
           "name": "COGNITO_APP_CLIENT_ID",
-          "value": "4qcdcdmov3svcebgldk8ig693v"
+          "value": "5ndb0md7s2ltq8me8v7r96l92e"
         },
         {
           "name": "PORTAL_WEB_ORIGIN",
