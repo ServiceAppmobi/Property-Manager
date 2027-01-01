@@ -62,10 +62,6 @@
           "name": "PORTAL_TWILIO_AUTH_TOKEN",
           "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:serviceapp/net10/mobile-api/config-AojwJ1:Integrations__Twilio__AuthToken::"
         },
-        {
-          "name": "PORTAL_STRIPE_SECRET_KEY",
-          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:serviceapp/net10/mobile-api/config-AojwJ1:Stripe_Account::"
-        }
       ],
       "logConfiguration": {
         "logDriver": "awslogs",
