@@ -115,15 +115,16 @@ public sealed class CrmPricingCatalogService(string crmConnectionString)
             string.Equals(x.GetAttributeValue<string>("new_kodpanstwa")?.Trim(), countryCode,
                 StringComparison.OrdinalIgnoreCase)).ToList();
 
-        return named
+        return named.Concat(codeMatches)
+            .DistinctBy(x => x.Id)
             .OrderByDescending(x => x.GetAttributeValue<EntityReference>("new_cennik") is not null)
+            .ThenByDescending(x => string.Equals(
+                x.GetAttributeValue<string>("new_name")?.Trim(), canonicalName,
+                StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(x => string.Equals(
                 x.GetAttributeValue<string>("new_kodpanstwa")?.Trim(), countryCode,
                 StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault()
-            ?? codeMatches
-                .OrderByDescending(x => x.GetAttributeValue<EntityReference>("new_cennik") is not null)
-                .FirstOrDefault();
+            .FirstOrDefault();
     }
 
     private static IReadOnlyList<CrmCountryPriceItem> ReadPriceListItems(ServiceClient service, Guid priceListId)
