@@ -7,24 +7,46 @@ export interface TenantSettings {
   timeZone: string | null;
 }
 
-export interface CountryPriceItem {
-  productId: string;
-  productName: string;
-  productNumber: string | null;
-  amount: number;
-  unitName: string | null;
-  pricingMethod: number | null;
-  percentage: number | null;
+export interface PortalPricingPlan {
+  id: string;
+  pricePerUnitBrl: number;
+  minimumMonthlyBrl: number;
+  minimumPriceId: string | null;
+  unitPriceId: string;
+  taxBehavior: string;
 }
 
-export interface CountryPriceCatalog {
+export interface PortalPricingChannelRate {
+  overageRateBrl: number;
+  priceId: string;
+}
+
+export interface PortalPricingChannelRates {
+  sms: PortalPricingChannelRate | null;
+  whatsapp: PortalPricingChannelRate | null;
+}
+
+export interface PortalPricingChannelBundle {
+  channel: string;
+  packageSize: number;
+  priceAmount: number;
+  currencyCode: string;
+  priceId: string;
+  productName: string;
+  interval: string;
+}
+
+export interface PortalPricingCatalog {
   countryCode: string;
   countryName: string;
-  priceListName: string;
-  currencyCode: string;
-  currencySymbol: string;
-  currencyPrecision: number;
-  items: CountryPriceItem[];
+  countryFlag: string;
+  currency: string;
+  pricingAvailable: boolean;
+  subscriptionPricingAvailable: boolean;
+  plans: PortalPricingPlan[];
+  channelRates: PortalPricingChannelRates;
+  channelBundles: PortalPricingChannelBundle[];
+  catalogVersion: string;
 }
 
 export interface PortalSession {
@@ -190,7 +212,7 @@ export class PortalApiClient {
     return this.request("/api/v1/tenant-settings");
   }
 
-  getPricingCatalog(): Promise<CountryPriceCatalog> {
+  getPricingCatalog(): Promise<PortalPricingCatalog> {
     return this.request("/api/v1/pricing/catalog");
   }
 
