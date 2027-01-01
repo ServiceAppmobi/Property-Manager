@@ -53,7 +53,9 @@ public sealed record PortalStripeWebsiteCatalog(
     IReadOnlyList<PortalStripeWebsitePlan> Plans,
     PortalStripeChannelRates ChannelRates,
     IReadOnlyList<PortalStripeChannelBundle> ChannelBundles,
-    string CatalogVersion);
+    string CatalogVersion,
+    decimal? UsdToLocalFxRate,
+    DateOnly? FxRateDate);
 
 /// <summary>
 /// Read-only catalogue adapter for the Hexagon DSD Stripe account.
@@ -124,7 +126,7 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
         return new PortalStripeWebsiteCatalog(
             "stripe_live", countryPlanCatalog,
             country, countryName, flag, currency, pricingAvailable, plans.Length > 0,
-            plans, rates, bundles, CatalogVersion);
+            plans, rates, bundles, CatalogVersion, product.UsdToLocalFxRate, product.FxRateDate);
     }
 
     private async Task<IReadOnlyList<JsonElement>> ReadActivePricesAsync(CancellationToken cancellationToken)
@@ -328,9 +330,12 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
             .ThenBy(x => x.PackageSize).ToArray();
     }
 
-    private static (string CountryName, string CountryFlag, string CurrencyCode) FindCountryProduct(
-        IReadOnlyList<JsonElement> prices, string countryCode)
+    private static (string CountryName, string CountryFlag, string CurrencyCode, decimal? UsdToLocalFxRate, DateOnly? FxRateDate)
+        FindCountryProduct(IReadOnlyList<JsonElement> prices, string countryCode)
     {
+        (string CountryName, string CountryFlag, string CurrencyCode, decimal? UsdToLocalFxRate, DateOnly? FxRateDate)
+            fallback = (countryCode, "", "", null, null);
+
         foreach (var price in prices)
         {
             if (!price.TryGetProperty("product", out var product) || product.ValueKind != JsonValueKind.Object)
@@ -341,11 +346,25 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
             var family = ReadString(metadata, "product_family");
             if (family is not (ProductFamily or "portal_manager_sms" or "portal_manager_whatsapp"))
                 continue;
-            return (ReadString(metadata, "country_name") ?? ReadString(metadata, "country") ?? countryCode,
+
+            var fxRate = ReadDecimal(metadata, "fx_rate");
+            var fxDateText = ReadString(metadata, "fx_rate_date");
+            DateOnly? fxDate = DateOnly.TryParse(fxDateText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate)
+                ? parsedDate
+                : null;
+            var candidate = (
+                ReadString(metadata, "country_name") ?? ReadString(metadata, "country") ?? countryCode,
                 ReadString(metadata, "country_flag") ?? "",
-                ReadString(metadata, "currency")?.ToUpperInvariant() ?? "");
+                ReadString(metadata, "currency")?.ToUpperInvariant() ?? "",
+                fxRate,
+                fxDate);
+
+            if (candidate.fxRate.HasValue && candidate.fxDate.HasValue)
+                return candidate;
+            if (fallback.CountryName == countryCode)
+                fallback = candidate;
         }
-        return (countryCode, "", "");
+        return fallback;
     }
 
     private static string ReadRateCurrency(IReadOnlyList<JsonElement> prices, string countryCode, string family)
