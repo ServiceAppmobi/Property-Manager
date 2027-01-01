@@ -80,7 +80,7 @@ jobs:
       - name: Publish marketing site without deleting existing site objects
         if: github.event_name == 'push'
         run: |
-          aws s3 sync marketing-site/dist/ s3://console-eu.serviceapp.mobi/ --only-show-errors --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp marketing-site/dist/ s3://console-eu.serviceapp.mobi/ --recursive --only-show-errors --cache-control "public,max-age=31536000,immutable"
           aws s3 cp marketing-site/dist/index.html s3://console-eu.serviceapp.mobi/index.html --only-show-errors --cache-control "no-cache,no-store,must-revalidate" --content-type "text/html; charset=utf-8"
       - name: Invalidate marketing site cache
         if: github.event_name == 'push'
