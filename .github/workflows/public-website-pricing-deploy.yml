@@ -1,0 +1,65 @@
+name: Deploy public website country-aware pricing
+on:
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - "website/country-pricing.js"
+      - ".github/workflows/public-website-pricing-deploy.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy-public-pricing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::214205820001:role/ServiceApp-Portal-Prod-Deploy
+          aws-region: eu-west-2
+      - name: Download and validate the existing public website shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws s3 cp s3://console-eu.serviceapp.mobi/index.html /tmp/serviceapp-index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("/tmp/serviceapp-index.html")
+          html = path.read_text(encoding="utf-8")
+          if "</body>" not in html.lower():
+              raise SystemExit("Root index.html has no closing body tag; refusing to modify it.")
+          title = re.search(r"<title[^>]*>(.*?)</title>", html, flags=re.I | re.S)
+          if not title or "serviceapp" not in title.group(1).lower():
+              raise SystemExit("Root index.html does not identify itself as ServiceApp; refusing to modify it.")
+          if re.search(r'<base[^>]+href=["\']/portal/', html, flags=re.I):
+              raise SystemExit("Root index.html is the Portal shell, not the public website; refusing to modify it.")
+          tag = '<script defer src="/assets/country-pricing.js"></script>'
+          if tag not in html:
+              index = html.lower().rfind("</body>")
+              html = html[:index] + tag + "\n" + html[index:]
+              path.write_text(html, encoding="utf-8")
+          print("Validated ServiceApp public root index and prepared a minimal script-tag insertion.")
+          PY
+      - name: Back up the current public website index
+        run: |
+          aws s3 cp s3://console-eu.serviceapp.mobi/index.html \
+            "s3://console-eu.serviceapp.mobi/backups/public-website/index.html.before-country-pricing-${GITHUB_SHA}"
+      - name: Upload the country-aware pricing script
+        run: |
+          aws s3 cp website/country-pricing.js \
+            s3://console-eu.serviceapp.mobi/assets/country-pricing.js \
+            --content-type "application/javascript; charset=utf-8" \
+            --cache-control "public,max-age=300"
+      - name: Publish the minimally updated website shell
+        run: |
+          aws s3 cp /tmp/serviceapp-index.html s3://console-eu.serviceapp.mobi/index.html \
+            --content-type "text/html; charset=utf-8" \
+            --cache-control "no-cache,no-store,must-revalidate"
+      - name: Invalidate only the public website pricing assets
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id E2365677UZXRGS \
+            --paths "/index.html" "/assets/country-pricing.js"
