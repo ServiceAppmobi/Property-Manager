@@ -1,0 +1,87 @@
+name: Marketing Cognito Popup Deploy
+run-name: Build and publish original marketing login popup with Cognito
+on:
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - ".github/workflows/marketing-cognito-popup.yml"
+      - "scripts/patch-marketing-auth.py.gz.b64"
+      - "marketing-site/**"
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: marketing-site/package.json
+      - name: Recover original marketing source and apply Cognito integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/marketing-full marketing-site/src/assets
+          tar -xzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" -C /tmp/marketing-full
+          base64 -d scripts/patch-marketing-auth.py.gz.b64 | gzip -dc > /tmp/patch-marketing-auth.py
+          python3 /tmp/patch-marketing-auth.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/marketing-full/App.tsx')
+          s=p.read_text()
+          s=s.replace('Nowe hasło tymczasowe<input value={authNewPassword}', 'Nowe hasło tymczasowe<input type="password" value={authNewPassword}')
+          s=s.replace('afterReg: "After registration you go straight to the console."', 'afterReg: "After email verification, sign in and continue to the Portal."')
+          s=s.replace('afterReg: "Após o cadastro, você vai direto para o console."', 'afterReg: "Após confirmar o e-mail, entre e continue para o Portal."')
+          s=s.replace('afterReg: "Tras el registro irás directo a la consola."', 'afterReg: "Después de verificar el correo, inicia sesión y continúa al Portal."')
+          s=s.replace('afterReg: "Po rejestracji od razu trafisz do konsoli."', 'afterReg: "Po potwierdzeniu adresu e-mail zaloguj się i przejdź do Portalu."')
+          p.write_text(s)
+          PY
+          cp /tmp/marketing-full/App.tsx marketing-site/src/App.tsx
+          cp /tmp/marketing-full/index.css marketing-site/src/index.css
+          cp /tmp/marketing-full/assets/* marketing-site/src/assets/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add marketing-site/src/App.tsx marketing-site/src/index.css marketing-site/src/assets
+          if ! git diff --cached --quiet; then
+            git commit -m "Connect original marketing login popup to Cognito"
+            git push origin HEAD:portal-mvp-infra || echo "Source commit push skipped; build continues from extracted source."
+          fi
+      - name: Install marketing site dependencies
+        working-directory: marketing-site
+        run: npm install --no-audit --no-fund
+      - name: Build marketing site
+        working-directory: marketing-site
+        env:
+          VITE_AWS_REGION: eu-west-2
+          VITE_COGNITO_USER_POOL_ID: eu-west-2_hoZ1Sorrm
+          VITE_COGNITO_APP_CLIENT_ID: 5ndb0md7s2ltq8me8v7r96l92e
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketing-site-cognito-build
+          path: marketing-site/dist/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Configure AWS credentials
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::214205820001:role/ServiceApp-Portal-Prod-Deploy
+          aws-region: eu-west-2
+      - name: Publish marketing site without deleting existing site objects
+        if: github.event_name == 'push'
+        run: |
+          aws s3 sync marketing-site/dist/ s3://console-eu.serviceapp.mobi/ --only-show-errors --cache-control "public,max-age=31536000,immutable"
+          aws s3 cp marketing-site/dist/index.html s3://console-eu.serviceapp.mobi/index.html --only-show-errors --cache-control "no-cache,no-store,must-revalidate" --content-type "text/html; charset=utf-8"
+      - name: Invalidate marketing site cache
+        if: github.event_name == 'push'
+        run: |
+          INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id E2365677UZXRGS --paths "/" "/index.html" "/assets/*" --query 'Invalidation.Id' --output text)
+          echo "CloudFront invalidation: $INVALIDATION_ID"
+          aws cloudfront wait invalidation-completed --distribution-id E2365677UZXRGS --id "$INVALIDATION_ID"
