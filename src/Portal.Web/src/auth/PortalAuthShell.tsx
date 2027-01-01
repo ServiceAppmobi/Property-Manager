@@ -48,6 +48,7 @@ export default function PortalAuthShell() {
   const [passwordChallenge,setPasswordChallenge]=useState(false);
   const [identity,setIdentity]=useState<PortalIdentity|null>(null);
   const [selected,setSelected]=useState<PortalMembership|null>(null);
+  const [returnSelected,setReturnSelected]=useState<PortalMembership|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [onboarding,setOnboarding]=useState(false);
@@ -115,11 +116,18 @@ export default function PortalAuthShell() {
 
   async function signOut() {
     await portalSignOut();
-    setIdentity(null);setSelected(null);setPassword("");setCode("");setChallenge(false);setPasswordChallenge(false);setOnboarding(false);setError(null);
+    setIdentity(null);setSelected(null);setReturnSelected(null);setPassword("");setCode("");setChallenge(false);setPasswordChallenge(false);setOnboarding(false);setError(null);
   }
 
   function updateCommunityField<K extends keyof CommunityForm>(key:K,value:CommunityForm[K]) {
     setCommunityForm(current=>({...current,[key]:value}));
+  }
+
+  function cancelCommunityCreation() {
+    setOnboarding(false);
+    setError(null);
+    setSelected(returnSelected);
+    setReturnSelected(null);
   }
 
   async function submitCommunity(e:React.FormEvent) {
@@ -129,7 +137,8 @@ export default function PortalAuthShell() {
       const result=await createPortalCommunity(communityForm);
       setRegistrationComplete(result.community.communityName);
       setIdentity(current=>current?{...current,memberships:result.memberships}:current);
-      setSelected(result.memberships.length===1?result.memberships[0]:null);
+      setSelected(result.memberships.find(m=>m.tenantId===result.community.communityId)??result.memberships[0]??null);
+      setReturnSelected(null);
       setOnboarding(false);
       setCommunityForm(emptyCommunityForm);
     } catch(err) {
@@ -149,7 +158,7 @@ export default function PortalAuthShell() {
     session={session}
     onSignOut={()=>void signOut()}
     onCreateCommunity={()=>{
-      setIdentity(current=>current?{...current,memberships:[]}:current);
+      setReturnSelected(selected);
       setSelected(null);
       setOnboarding(true);
       setError(null);
@@ -164,10 +173,10 @@ export default function PortalAuthShell() {
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1768c4] text-lg font-black tracking-tight text-white">SA</div>
         <div><div className="text-sm font-bold tracking-wide text-[#142d4d]">SERVICEAPP</div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#2672d8]">Premium Blue</div></div>
       </div>
-      {configError?<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{configError}</div>:identity&&identity.memberships.length===0?
+      {configError?<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{configError}</div>:identity&&(onboarding||identity.memberships.length===0)?
         onboarding?
         <div>
-          <button type="button" onClick={()=>{setOnboarding(false);setError(null);}} className="mb-4 text-xs font-semibold text-blue-700 hover:text-blue-900">← Wróć do panelu startowego</button>
+          <button type="button" onClick={cancelCommunityCreation} className="mb-4 text-xs font-semibold text-blue-700 hover:text-blue-900">← Wróć do panelu startowego</button>
           <h1 className="text-xl font-bold text-[#142d4d]">Rejestracja nowej wspólnoty</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">Wprowadź dane wspólnoty i zarządcy. Po zatwierdzeniu Portal zapisze je w systemie firmowym i automatycznie przypisze wspólnotę do Twojego konta.</p><div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">Konto Portalu: <span className="font-semibold text-[#142d4d]">{identity?.username}</span><span className="ml-1 text-slate-400">— to konto zostanie przypisane jako zarządca wspólnoty.</span></div>
           <form onSubmit={submitCommunity} className="mt-6 space-y-6">
@@ -205,7 +214,7 @@ export default function PortalAuthShell() {
             {selectedCountry&&<div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-xs leading-5 text-slate-600"><div className="font-semibold text-[#142d4d]">Dostępność planów w kraju: {selectedCountry.name}</div><div className="mt-1 flex flex-wrap gap-x-4 gap-y-1"><span>Basic: {selectedCountry.basicAvailable?"dostępny":"niedostępny"}</span><span>Pro: {selectedCountry.proAvailable?"dostępny":"niedostępny"}</span><span>Enterprise: {selectedCountry.enterpriseAvailable?"dostępny":"niedostępny"}</span></div><p className="mt-2">Dostępny plan i ewentualny okres próbny zostaną ustalone na podstawie konfiguracji konta zarządcy.</p></div>}
             {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700">{error}</div>}
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:justify-end">
-              <button type="button" onClick={()=>{setOnboarding(false);setError(null);}} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600">Anuluj</button>
+              <button type="button" onClick={cancelCommunityCreation} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600">Anuluj</button>
               <button disabled={busy||countriesLoading||countries.length===0} className="rounded-xl bg-[#1768c4] px-6 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50">{busy?"Rejestrowanie wspólnoty…":"Utwórz wspólnotę"}</button>
             </div>
           </form>
