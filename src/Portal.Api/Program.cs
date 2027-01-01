@@ -362,7 +362,8 @@ var builder = WebApplication.CreateBuilder(args);
 var issuer = RequiredEnvironment("COGNITO_AUTHORITY");
 var clientId = RequiredEnvironment("COGNITO_APP_CLIENT_ID");
 var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
-var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
+var portalWebOrigins = RequiredEnvironment("PORTAL_WEB_ORIGIN")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
 var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
@@ -413,7 +414,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("PortalWeb", policy =>
-        policy.WithOrigins(portalWebOrigin)
+        policy.WithOrigins(portalWebOrigins)
             .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
             .WithHeaders("Authorization", "Content-Type", "X-Tenant-Id"));
 });
