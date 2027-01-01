@@ -169,7 +169,7 @@ export default function PortalAuthShell() {
         <div>
           <button type="button" onClick={()=>{setOnboarding(false);setError(null);}} className="mb-4 text-xs font-semibold text-blue-700 hover:text-blue-900">← Wróć do panelu startowego</button>
           <h1 className="text-xl font-bold text-[#142d4d]">Rejestracja nowej wspólnoty</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">Wprowadź dane wspólnoty i zarządcy. Po zatwierdzeniu Portal zapisze je w systemie firmowym i automatycznie przypisze wspólnotę do Twojego konta.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">Wprowadź dane wspólnoty i zarządcy. Po zatwierdzeniu Portal zapisze je w systemie firmowym i automatycznie przypisze wspólnotę do Twojego konta.</p><div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">Konto Portalu: <span className="font-semibold text-[#142d4d]">{identity?.username}</span><span className="ml-1 text-slate-400">— to konto zostanie przypisane jako zarządca wspólnoty.</span></div>
           <form onSubmit={submitCommunity} className="mt-6 space-y-6">
             <section>
               <h2 className="mb-3 text-sm font-bold text-[#142d4d]">1. Dane wspólnoty</h2>
