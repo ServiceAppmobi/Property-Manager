@@ -43,6 +43,30 @@ jobs:
               path.write_text(html, encoding="utf-8")
           print("Validated ServiceApp public root index and prepared a minimal script-tag insertion.")
           PY
+      - name: Verify the existing pricing sections before deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("/tmp/serviceapp-index.html").read_text(encoding="utf-8")
+          match = re.search(r'<script[^>]+src=["\'](/assets/[^"\']+\.js)["\']', html, flags=re.I)
+          if not match:
+              raise SystemExit("Could not identify the existing ServiceApp JavaScript bundle; refusing to modify the page.")
+          Path("/tmp/serviceapp-bundle-key").write_text(match.group(1).lstrip("/"), encoding="utf-8")
+          PY
+          BUNDLE_KEY="$(cat /tmp/serviceapp-bundle-key)"
+          aws s3 cp "s3://console-eu.serviceapp.mobi/${BUNDLE_KEY}" /tmp/serviceapp-bundle.js
+          python3 - <<'PY'
+          from pathlib import Path
+          bundle = Path("/tmp/serviceapp-bundle.js").read_text(encoding="utf-8", errors="replace")
+          required = ['id:"planos"', 'id:"comunicacao"', 'id:"calculadora"']
+          missing = [term for term in required if term not in bundle]
+          if missing:
+              raise SystemExit(f"Existing site bundle does not contain expected pricing sections: {missing}; refusing to modify it.")
+          print("Verified the existing pricing, communications and calculator sections.")
+          PY
       - name: Back up the current public website index
         run: |
           aws s3 cp s3://console-eu.serviceapp.mobi/index.html \
