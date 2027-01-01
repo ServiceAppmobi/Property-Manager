@@ -427,9 +427,9 @@ app.MapGet("/api/public/pricing/catalog", (HttpContext http, string? countryCode
     {
         var normalized = CrmPricingCatalogService.NormalizeCountryCode(selectedCountry);
         var catalog = crmPricingCatalog.GetCountryPriceList(normalized);
-        return catalog is null
-            ? Results.NotFound(new { countryCode = normalized, message = "No active local price list is available." })
-            : Results.Ok(catalog);
+        if (catalog is null)
+            return Results.NotFound(new { countryCode = normalized, message = "No active local price list is available." });
+        return Results.Ok(catalog);
     }
     catch (ArgumentException)
     {
