@@ -411,6 +411,7 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+// The Portal is served from both the apex and www marketing-site hostnames.
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("PortalWeb", policy =>
