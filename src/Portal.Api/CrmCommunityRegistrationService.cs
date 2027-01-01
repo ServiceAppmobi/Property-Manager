@@ -127,7 +127,8 @@ public sealed class CrmCommunityRegistrationService
             newContact["lastname"] = request.ManagerLastName.Trim();
             newContact["emailaddress1"] = loginEmail.Trim();
             newContact["mobilephone"] = request.ManagerPhone.Trim();
-            newContact["new_stanowisko"] = new OptionSetValue(ManagerRole);
+            // Community-specific manager access is granted by account.new_kontaktpodstawowy.
+            // Do not set the contact-wide role: the same person may be a resident elsewhere.
             newContact["statuscode"] = new OptionSetValue(1);
             requests.Add(new CreateRequest { Target = newContact });
         }
