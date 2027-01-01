@@ -39,6 +39,8 @@ public sealed class PortalPricingTests
         Assert.Equal("BRL", catalog.Currency);
         Assert.True(catalog.PricingAvailable);
         Assert.True(catalog.SubscriptionPricingAvailable);
+        Assert.False(catalog.SmsPricingPublishable);
+        Assert.False(catalog.WhatsappPricingPublishable);
         Assert.Single(catalog.Plans);
         Assert.Equal(2.90m, catalog.Plans[0].PricePerUnitBrl);
         Assert.Equal(145m, catalog.Plans[0].MinimumMonthlyBrl);
