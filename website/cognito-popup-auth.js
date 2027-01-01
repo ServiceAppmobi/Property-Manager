@@ -7,10 +7,10 @@
   const PREFIX = "CognitoIdentityServiceProvider." + CLIENT_ID;
   const ENDPOINT = "https://cognito-idp." + REGION + ".amazonaws.com/";
   const copy = {
-    pl: { busy:"Logowanie…", invalid:"Nieprawidłowy adres e-mail lub hasło.", failed:"Nie udało się zalogować. Spróbuj ponownie.", invite:"Dostęp do Portalu jest dostępny wyłącznie na zaproszenie administratora. Samodzielna rejestracja jest wyłączona.", newpass:"To pierwsze logowanie. Ustaw nowe hasło.", code:"Wpisz kod weryfikacyjny wysłany na Twoje konto.", confirm:"Potwierdź" },
-    pt: { busy:"Entrando…", invalid:"E-mail ou senha incorretos.", failed:"Não foi possível entrar. Tente novamente.", invite:"O acesso ao Portal está disponível apenas por convite do administrador. O cadastro público está desativado.", newpass:"Este é o primeiro acesso. Defina uma nova senha.", code:"Digite o código de verificação enviado à sua conta.", confirm:"Confirmar" },
-    en: { busy:"Signing in…", invalid:"Incorrect email address or password.", failed:"Sign-in failed. Please try again.", invite:"Portal access is available by administrator invitation only. Public registration is disabled.", newpass:"This is your first sign-in. Set a new password.", code:"Enter the verification code sent to your account.", confirm:"Confirm" },
-    es: { busy:"Iniciando sesión…", invalid:"Correo electrónico o contraseña incorrectos.", failed:"No se pudo iniciar sesión. Inténtalo de nuevo.", invite:"El acceso al Portal está disponible únicamente mediante invitación del administrador. El registro público está desactivado.", newpass:"Este es tu primer acceso. Establece una nueva contraseña.", code:"Introduce el código de verificación enviado a tu cuenta.", confirm:"Confirmar" }
+    pl: { busy:"Logowanie…", invalid:"Nieprawidłowy adres e-mail lub hasło.", failed:"Nie udało się zalogować. Spróbuj ponownie.", invite:"Dostęp do Portalu jest dostępny wyłącznie na zaproszenie administratora. Samodzielna rejestracja jest wyłączona.", newpass:"To pierwsze logowanie. Ustaw nowe hasło.", code:"Wpisz kod weryfikacyjny wysłany na Twoje konto.", confirm:"Potwierdź", demo:"Tryb demonstracyjny nie jest skonfigurowany dla kont produkcyjnych." },
+    pt: { busy:"Entrando…", invalid:"E-mail ou senha incorretos.", failed:"Não foi possível entrar. Tente novamente.", invite:"O acesso ao Portal está disponível apenas por convite do administrador. O cadastro público está desativado.", newpass:"Este é o primeiro acesso. Defina uma nova senha.", code:"Digite o código de verificação enviado à sua conta.", confirm:"Confirmar", demo:"El modo de demostración no está habilitado para cuentas de producción." },
+    en: { busy:"Signing in…", invalid:"Incorrect email address or password.", failed:"Sign-in failed. Please try again.", invite:"Portal access is available by administrator invitation only. Public registration is disabled.", newpass:"This is your first sign-in. Set a new password.", code:"Enter the verification code sent to your account.", confirm:"Confirm", demo:"Demo mode is not enabled for production accounts." },
+    es: { busy:"Iniciando sesión…", invalid:"Correo electrónico o contraseña incorrectos.", failed:"No se pudo iniciar sesión. Inténtalo de nuevo.", invite:"El acceso al Portal está disponible únicamente mediante invitación del administrador. El registro público está desactivado.", newpass:"Este es tu primer acceso. Establece una nueva contraseña.", code:"Introduce el código de verificación enviado a tu cuenta.", confirm:"Confirmar", demo:"O modo de demonstração não está habilitado para contas de produção." }
   };
   const lang = (document.documentElement.lang || navigator.language || "pl").slice(0,2).toLowerCase();
   const t = k => (copy[lang] || copy.en)[k];
@@ -104,6 +104,13 @@
       message(form,["NotAuthorizedException","UserNotFoundException"].includes(e.code)?t("invalid"):(e.message || t("failed")));
     } finally { if(button) button.disabled=false; }
   }
+  document.addEventListener("click", event => {
+    const button = event.target instanceof Element ? event.target.closest("button") : null;
+    if (!button || !/demo|demonstra|demostraci/i.test(button.textContent || "")) return;
+    const form = button.closest("form");
+    if (!form) return;
+    event.preventDefault(); event.stopImmediatePropagation(); message(form,t("demo"));
+  },true);
   document.addEventListener("submit", event => {
     const form=event.target;
     if (!(form instanceof HTMLFormElement)) return;
