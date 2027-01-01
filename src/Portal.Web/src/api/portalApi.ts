@@ -7,6 +7,26 @@ export interface TenantSettings {
   timeZone: string | null;
 }
 
+export interface CountryPriceItem {
+  productId: string;
+  productName: string;
+  productNumber: string | null;
+  amount: number;
+  unitName: string | null;
+  pricingMethod: number | null;
+  percentage: number | null;
+}
+
+export interface CountryPriceCatalog {
+  countryCode: string;
+  countryName: string;
+  priceListName: string;
+  currencyCode: string;
+  currencySymbol: string;
+  currencyPrecision: number;
+  items: CountryPriceItem[];
+}
+
 export interface PortalSession {
   accessToken: string;
   tenantId: string;
@@ -168,6 +188,10 @@ export class PortalApiClient {
 
   getTenantSettings(): Promise<TenantSettings> {
     return this.request("/api/v1/tenant-settings");
+  }
+
+  getPricingCatalog(): Promise<CountryPriceCatalog> {
+    return this.request("/api/v1/pricing/catalog");
   }
 
   updateTenantTimeZone(timeZone: string): Promise<void> {
