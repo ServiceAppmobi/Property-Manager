@@ -333,6 +333,7 @@ var connectionString = RequiredEnvironment("PORTAL_DB_CONNECTION");
 var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
 var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
+var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services
@@ -433,6 +434,73 @@ app.MapGet("/api/v1/memberships", async (
     return Results.Ok(memberships);
 }).RequireAuthorization();
 
+
+api.MapGet("/onboarding/countries", () =>
+{
+    try
+    {
+        return Results.Ok(crmRegistration.GetCountries());
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogError(ex, "Unable to load CRM country options for Portal onboarding.");
+        return Results.Problem("Nie udało się pobrać listy krajów. Spróbuj ponownie później.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+api.MapPost("/onboarding/communities", async (
+    CreateCommunityRequest request,
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    var subject = http.User.FindFirstValue("sub");
+    var crmLogin = GetCrmLogin(http);
+    if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(crmLogin))
+        return Results.Unauthorized();
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    try
+    {
+        // Serialize registrations per manager account to prevent duplicate CRM
+        // manager profiles when two communities are submitted at the same time.
+        await using (var lockCommand = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))",
+            connection, transaction))
+        {
+            lockCommand.Parameters.AddWithValue("lock_key", crmLogin.Trim().ToLowerInvariant());
+            await lockCommand.ExecuteNonQueryAsync(ct);
+        }
+
+        var created = crmRegistration.CreateCommunity(request, crmLogin);
+        var memberships = await crmMemberships.GetMembershipsAsync(
+            crmLogin, connection, transaction, ct);
+        if (!memberships.Any(x => x.TenantId == created.CommunityId && x.Role == "manager"))
+        {
+            throw new CommunityRegistrationException(
+                StatusCodes.Status502BadGateway,
+                "Wspólnota została zapisana, ale Portal nie potwierdził przypisania konta zarządcy. Odśwież panel przed ponowną rejestracją.");
+        }
+
+        await transaction.CommitAsync(ct);
+        return Results.Ok(new { community = created, memberships });
+    }
+    catch (CommunityRegistrationException ex)
+    {
+        await transaction.RollbackAsync(ct);
+        return Results.Json(new { message = ex.Message }, statusCode: ex.StatusCode);
+    }
+    catch (Exception ex)
+    {
+        await transaction.RollbackAsync(ct);
+        app.Logger.LogError(ex, "Portal community registration failed for authenticated manager.");
+        return Results.Problem(
+            "Nie udało się potwierdzić zakończenia rejestracji. Odśwież panel przed ponownym wysłaniem.",
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 api.MapGet("/tenant-settings", async (
     HttpContext http,
