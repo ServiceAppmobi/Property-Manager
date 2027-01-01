@@ -151,7 +151,8 @@ export default function PortalAuthShell() {
     tenantId:selected.tenantId,
     tenantName:selected.tenantName,
     role:selected.role,
-    username:identity.username
+    username:identity.username,
+    memberships:identity.memberships
   }:null;
 
   if(session)return <PortalPreview
@@ -163,6 +164,7 @@ export default function PortalAuthShell() {
       setOnboarding(true);
       setError(null);
     }}
+    onSelectCommunity={tenantId=>setSelected(identity?.memberships.find(m=>m.tenantId===tenantId)??null)}
   />;
 
   const selectedCountry=countries.find(country=>country.countryId===communityForm.countryId);
