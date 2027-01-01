@@ -53,6 +53,7 @@ export default function PortalAuthShell() {
   const [onboarding,setOnboarding]=useState(false);
   const [countries,setCountries]=useState<PortalOnboardingCountry[]>([]);
   const [countriesLoading,setCountriesLoading]=useState(false);
+  const [countriesLoaded,setCountriesLoaded]=useState(false);
   const [communityForm,setCommunityForm]=useState<CommunityForm>(emptyCommunityForm);
   const [registrationComplete,setRegistrationComplete]=useState<string|null>(null);
   const configError=cognitoConfigurationError();
@@ -69,13 +70,13 @@ export default function PortalAuthShell() {
   },[]);
 
   useEffect(()=>{
-    if(!onboarding || countries.length>0 || countriesLoading)return;
+    if(!onboarding || countriesLoaded || countriesLoading)return;
     setCountriesLoading(true);
     listPortalOnboardingCountries()
       .then(setCountries)
       .catch(err=>setError(err instanceof Error?err.message:"Nie udało się pobrać krajów."))
-      .finally(()=>setCountriesLoading(false));
-  },[onboarding,countries.length,countriesLoading]);
+      .finally(()=>{setCountriesLoading(false);setCountriesLoaded(true);});
+  },[onboarding,countriesLoaded,countriesLoading]);
 
   async function submitSignIn(e:React.FormEvent) {
     e.preventDefault();setBusy(true);setError(null);
@@ -127,9 +128,8 @@ export default function PortalAuthShell() {
     try {
       const result=await createPortalCommunity(communityForm);
       setRegistrationComplete(result.community.communityName);
-      const next=await loadPortalIdentity();
-      setIdentity(next);
-      setSelected(next.memberships.length===1?next.memberships[0]:null);
+      setIdentity(current=>current?{...current,memberships:result.memberships}:current);
+      setSelected(result.memberships.length===1?result.memberships[0]:null);
       setOnboarding(false);
       setCommunityForm(emptyCommunityForm);
     } catch(err) {
@@ -166,7 +166,7 @@ export default function PortalAuthShell() {
               <h2 className="mb-3 text-sm font-bold text-[#142d4d]">1. Dane wspólnoty</h2>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="md:col-span-2"><span className={labelClass}>Nazwa wspólnoty *</span><input required maxLength={200} value={communityForm.communityName} onChange={e=>updateCommunityField("communityName",e.target.value)} className={fieldClass} placeholder="Nazwa wspólnoty lub osiedla"/></label>
-                <label className="md:col-span-2"><span className={labelClass}>Kraj *</span><select required value={communityForm.countryId} onChange={e=>updateCommunityField("countryId",e.target.value)} className={fieldClass}><option value="">Wybierz kraj</option>{countries.map(country=><option key={country.countryId} value={country.countryId}>{country.name}</option>)}</select>{countriesLoading&&<span className="mt-1 block text-xs text-slate-400">Pobieranie listy krajów…</span>}</label>
+                <label className="md:col-span-2"><span className={labelClass}>Kraj *</span><select required value={communityForm.countryId} onChange={e=>updateCommunityField("countryId",e.target.value)} className={fieldClass}><option value="">Wybierz kraj</option>{countries.map(country=><option key={country.countryId} value={country.countryId}>{country.name}</option>)}</select>{countriesLoading&&<span className="mt-1 block text-xs text-slate-400">Pobieranie listy krajów…</span>}{countriesLoaded&&countries.length===0&&<button type="button" onClick={()=>{setCountriesLoaded(false);setError(null);}} className="mt-1 text-xs font-semibold text-blue-700">Ponów pobieranie listy krajów</button>}</label>
                 <label className="md:col-span-2"><span className={labelClass}>Ulica i numer *</span><input required maxLength={250} value={communityForm.communityAddress} onChange={e=>updateCommunityField("communityAddress",e.target.value)} className={fieldClass} placeholder="Adres wspólnoty"/></label>
                 <label><span className={labelClass}>Miasto *</span><input required maxLength={100} value={communityForm.communityCity} onChange={e=>updateCommunityField("communityCity",e.target.value)} className={fieldClass}/></label>
                 <label><span className={labelClass}>Region / województwo *</span><input required maxLength={100} value={communityForm.communityRegion} onChange={e=>updateCommunityField("communityRegion",e.target.value)} className={fieldClass}/></label>
