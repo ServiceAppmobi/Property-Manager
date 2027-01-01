@@ -230,7 +230,7 @@
   }
 
   function renderMessaging(catalog) {
-    const section = document.querySelector("#comunicacao");
+    const section = document.querySelector("#comunicacao") || document.querySelector("#planos");
     if (!section) return;
     const panel = makePanel("serviceapp-local-messaging", copy.messages,
       "mx-auto mt-6 grid max-w-6xl gap-4 md:grid-cols-2");
