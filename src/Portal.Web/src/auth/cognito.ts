@@ -69,7 +69,15 @@ export function cognitoConfigurationError(): string | null {
   return null;
 }
 export async function portalSignIn(email: string, password: string) {
-  return signIn({ username: email.trim(), password });
+  return Promise.race([
+    signIn({ username: email.trim(), password }),
+    new Promise<never>((_, reject) => {
+      window.setTimeout(
+        () => reject(new Error("Logowanie do usługi uwierzytelniania trwa zbyt długo. Sprawdź połączenie i spróbuj ponownie.")),
+        20000,
+      );
+    }),
+  ]);
 }
 export async function portalConfirmSignIn(code: string) {
   return confirmSignIn({ challengeResponse: code.trim() });
@@ -81,8 +89,9 @@ export async function loadPortalIdentity(): Promise<PortalIdentity> {
   const response = await fetch(new URL("/api/v1/memberships", import.meta.env.VITE_PORTAL_API_BASE_URL), {
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
     credentials: "omit", redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new Error(response.status === 401 ? "Sesja wygasła. Zaloguj się ponownie." : "Nie udało się pobrać członkostw wspólnot.");
+  if (!response.ok) throw new Error(response.status === 401 ? "Sesja wygasła. Zaloguj się ponownie." : `Nie udało się pobrać członkostw wspólnot (HTTP ${response.status}).`);
   return { username: user.username, sub: user.userId, accessToken: token, memberships: await response.json() };
 }
 export async function portalSignOut() { await signOut(); }
