@@ -63,7 +63,7 @@ public sealed class TwilioPricingSyncService(
                 await using (var snapshot = new NpgsqlCommand("""
                     INSERT INTO portal_twilio_rate_snapshots
                       (snapshot_id,country_code,country_name,currency_code,fetched_at,source_url,raw_payload,is_complete)
-                    VALUES (@snapshot,@country,@name,@currency,@fetched,@url,@payload,false)
+                    VALUES (@snapshot,@country,@name,@currency,@fetched,@url,@payload,true)
                     """, connection, transaction))
                 {
                     snapshot.Parameters.AddWithValue("snapshot", snapshotId);
@@ -98,17 +98,6 @@ public sealed class TwilioPricingSyncService(
                     insert.Parameters.AddWithValue("fetched", fetchedAt);
                     await insert.ExecuteNonQueryAsync(ct);
                 }
-            }
-
-            await using (var complete = new NpgsqlCommand("""
-                UPDATE portal_twilio_rate_snapshots
-                SET is_complete = true
-                WHERE snapshot_id = @snapshot
-                """, connection, transaction))
-            {
-                complete.Parameters.AddWithValue("snapshot", snapshotId);
-                if (await complete.ExecuteNonQueryAsync(ct) != payloads.Count)
-                    throw new InvalidOperationException("Not every country snapshot could be marked complete.");
             }
 
             await transaction.CommitAsync(ct);
