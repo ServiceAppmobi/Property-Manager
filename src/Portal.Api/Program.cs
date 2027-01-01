@@ -22,33 +22,43 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     using var service = new ServiceClient(crmConnection);
     if (!service.IsReady)
         throw new InvalidOperationException("Dynamics CRM connection failed: " + service.LastError);
-    var selected = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["contact"] = ["emailaddress1", "middlename", "statuscode", "parentcustomerid", "new_stanowisko", "new_wsplnota1"],
-        ["account"] = ["name", "address1_country", "new_iczlonekzarzadu", "new_iiczlonekzarzdu", "new_iiiczonekzarzdu", "new_ivczonekzarzdu", "new_vczonekzarzdu", "new_viczonekzarzdu", "new_viiczonekzarzdu", "new_viiiczonekzarzdu", "new_ixczonekzarzdu"],
-        ["new_lokal"] = ["new_name", "new_wsplnota", "new_najemca1", "new_wasciciel", "new_wlasciciel2"]
-    };
+    var selected = new[] { "account", "contact", "new_lokal" };
     var report = new Dictionary<string, object>();
-    foreach (var item in selected)
+    foreach (var logicalName in selected)
     {
         var response = (Microsoft.Xrm.Sdk.Messages.RetrieveEntityResponse)service.Execute(
             new Microsoft.Xrm.Sdk.Messages.RetrieveEntityRequest
             {
-                LogicalName = item.Key,
-                EntityFilters = Microsoft.Xrm.Sdk.Metadata.EntityFilters.Attributes,
+                LogicalName = logicalName,
+                EntityFilters = Microsoft.Xrm.Sdk.Metadata.EntityFilters.Attributes |
+                                Microsoft.Xrm.Sdk.Metadata.EntityFilters.Relationships,
                 RetrieveAsIfPublished = true
             });
         var attributes = response.EntityMetadata.Attributes
-            .Where(a => item.Value.Contains(a.LogicalName, StringComparer.OrdinalIgnoreCase))
+            .Where(a => a.IsValidForCreate == true &&
+                (a.RequiredLevel?.Value != Microsoft.Xrm.Sdk.Metadata.AttributeRequiredLevel.None ||
+                 a.LogicalName.StartsWith("new_", StringComparison.OrdinalIgnoreCase) ||
+                 new[] { "name", "firstname", "lastname", "emailaddress1", "telephone1", "mobilephone",
+                     "address1_line1", "address1_city", "address1_postalcode", "address1_country",
+                     "parentcustomerid", "new_stanowisko", "new_wsplnota1", "new_name", "new_wsplnota",
+                     "new_najemca1", "new_wasciciel", "new_wlasciciel2" }
+                    .Contains(a.LogicalName, StringComparer.OrdinalIgnoreCase)))
             .Select(a => new
             {
                 logicalName = a.LogicalName,
                 type = a.AttributeType?.ToString(),
+                requiredLevel = a.RequiredLevel?.Value.ToString(),
+                validForCreate = a.IsValidForCreate,
+                targets = (a as Microsoft.Xrm.Sdk.Metadata.LookupAttributeMetadata)?.Targets,
                 options = (a as Microsoft.Xrm.Sdk.Metadata.EnumAttributeMetadata)?.OptionSet?.Options?
                     .Select(o => new { value = o.Value, label = o.Label?.UserLocalizedLabel?.Label ?? o.Label?.LocalizedLabels?.FirstOrDefault()?.Label })
                     .ToArray()
             }).ToArray();
-        report[item.Key] = attributes;
+        var relationships = response.EntityMetadata.ManyToOneRelationships?
+            .Select(r => new { schemaName = r.SchemaName, referencingAttribute = r.ReferencingAttribute,
+                referencedEntity = r.ReferencedEntity, referencedAttribute = r.ReferencedAttribute })
+            .ToArray();
+        report[logicalName] = new { attributes, relationships };
     }
     Console.WriteLine("DYNAMICS_CRM_METADATA " + System.Text.Json.JsonSerializer.Serialize(report));
     return;
