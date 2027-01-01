@@ -48,9 +48,59 @@ public sealed class CrmMembershipService
         var contactId = contact.Id;
         var roleValue = contact.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value;
         var communityIds = new HashSet<Guid>();
+        var boardCommunityIds = new HashSet<Guid>();
+        var managerCommunityIds = new HashSet<Guid>();
+        var accountantCommunityIds = new HashSet<Guid>();
 
         AddAccountReference(communityIds, contact.GetAttributeValue<EntityReference>("parentcustomerid"));
         AddAccountReference(communityIds, contact.GetAttributeValue<EntityReference>("new_wsplnota1"));
+
+        // The legacy ServiceApp CRM model stores manager and board membership
+        // on the community Account itself. Resolve those account-side lookups
+        // as well as the newer contact-side and apartment relationships.
+        var managerLookupFields = new[] { "new_kontaktpodstawowy" };
+        var boardLookupFields = new[]
+        {
+            "new_iczlonekzarzadu", "new_iiczonekzarzdu", "new_iiiczonekzarzdu",
+            "new_ivczonekzarzdu", "new_vczonekzarzdu", "new_viczonekzarzdu",
+            "new_viiczonekzarzdu", "new_viiiczonekzarzdu", "new_ixczonekzarzdu"
+        };
+        var accountantLookupFields = new[] { "new_accountant", "new_ksigowy" };
+        var accountLookupFields = managerLookupFields
+            .Concat(boardLookupFields).Concat(accountantLookupFields).ToArray();
+        var accountMembershipQuery = new QueryExpression("account")
+        {
+            ColumnSet = new ColumnSet(new[] { "accountid" }.Concat(accountLookupFields).ToArray()),
+            Criteria = new FilterExpression(LogicalOperator.Or),
+            PageInfo = new PagingInfo { Count = 5000, PageNumber = 1 }
+        };
+        foreach (var field in accountLookupFields)
+            accountMembershipQuery.Criteria.AddCondition(field, ConditionOperator.Equal, contactId);
+
+        var accountPages = 0;
+        while (true)
+        {
+            var accounts = service.RetrieveMultiple(accountMembershipQuery);
+            foreach (var account in accounts.Entities)
+            {
+                communityIds.Add(account.Id);
+                if (boardLookupFields.Any(field =>
+                    account.GetAttributeValue<EntityReference>(field)?.Id == contactId))
+                    boardCommunityIds.Add(account.Id);
+                else if (managerLookupFields.Any(field =>
+                    account.GetAttributeValue<EntityReference>(field)?.Id == contactId))
+                    managerCommunityIds.Add(account.Id);
+                else if (accountantLookupFields.Any(field =>
+                    account.GetAttributeValue<EntityReference>(field)?.Id == contactId))
+                    accountantCommunityIds.Add(account.Id);
+            }
+            accountPages++;
+            if (!accounts.MoreRecords) break;
+            if (accountPages >= 10)
+                throw new InvalidOperationException("CRM account membership lookup exceeded its safe paging limit.");
+            accountMembershipQuery.PageInfo.PageNumber++;
+            accountMembershipQuery.PageInfo.PagingCookie = accounts.PagingCookie;
+        }
 
         var apartmentQuery = new QueryExpression("new_lokal")
         {
@@ -87,14 +137,13 @@ public sealed class CrmMembershipService
             var name = account.GetAttributeValue<string>("name")?.Trim();
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            var isBoardLookupMember = account.Attributes.Any(attribute =>
-                attribute.Value is EntityReference reference &&
-                reference.Id == contactId &&
-                (attribute.Key.Contains("czlonekzarz", StringComparison.OrdinalIgnoreCase) ||
-                 attribute.Key.Contains("czlonek_zarz", StringComparison.OrdinalIgnoreCase) ||
-                 attribute.Key.Contains("board", StringComparison.OrdinalIgnoreCase)));
+            var isBoardLookupMember = boardCommunityIds.Contains(communityId);
+            var linkedRole = isBoardLookupMember ? "board"
+                : managerCommunityIds.Contains(communityId) ? "manager"
+                : accountantCommunityIds.Contains(communityId) ? "accountant"
+                : null;
 
-            var role = MapRole(roleValue, isBoardLookupMember);
+            var role = linkedRole ?? MapRole(roleValue, isBoardLookupMember);
             if (role is null) continue;
 
             memberships.Add(new CrmTenantMembership(
