@@ -57,6 +57,14 @@ export interface ProposalItem {
   createdAt: string;
 }
 
+
+export type CaseStatus = "open" | "in_progress" | "resolved" | "closed";
+export interface CreateCase { title: string; }
+export interface CreateAnnouncement { title: string; body: string; publishImmediately: boolean; }
+export interface CreateProposal { title: string; description?: string; }
+export interface VoteOptionItem { id: string; label: string; sortOrder: number; voteCount: number; isMyOption: boolean; }
+export interface VoteItem { id: string; title: string; description: string; status: string; startsAt: string | null; endsAt: string | null; hasVoted: boolean; options: VoteOptionItem[]; }
+export interface CreateVote { title: string; description?: string; options: string[]; endsAt?: string | null; }
 export interface BookingItem {
   id: string;
   facilityKey: string;
