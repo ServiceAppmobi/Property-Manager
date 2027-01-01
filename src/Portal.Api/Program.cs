@@ -340,9 +340,9 @@ var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<PortalPricingMarginPolicy>();
-builder.Services.AddHttpClient<PortalPricingCatalogProxyService>(client =>
+builder.Services.AddHttpClient<PortalStripeCatalogService>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["SERVICEAPP_PRICING_API_BASE_URL"] ?? "https://serviceapp.mobi");
+    client.BaseAddress = new Uri("https://api.stripe.com/");
 });
 builder.Services.AddHostedService<TwilioPricingSyncService>();
 builder.Services
@@ -425,6 +425,38 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
 });
 
 
+
+
+app.MapGet("/api/public/pricing/catalog", async (
+    HttpContext http,
+    PortalStripeCatalogService pricingCatalog,
+    string? countryCode,
+    CancellationToken ct) =>
+{
+    var selectedCountry = (countryCode ??
+        http.Request.Headers["CloudFront-Viewer-Country"].FirstOrDefault() ??
+        http.Request.Headers["CF-IPCountry"].FirstOrDefault())?.Trim().ToUpperInvariant();
+    if (selectedCountry is null || selectedCountry.Length != 2 ||
+        selectedCountry.Any(c => c is < 'A' or > 'Z'))
+        return Results.BadRequest(new { message = "A valid two-letter countryCode is required." });
+
+    try
+    {
+        return Results.Ok(await pricingCatalog.GetWebsiteCatalogAsync(selectedCountry, ct));
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { message = ex.Message });
+    }
+    catch (InvalidOperationException)
+    {
+        return Results.Problem("Portal billing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Problem("The live Stripe catalogue is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
+    }
+}).AllowAnonymous();
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 
@@ -516,7 +548,7 @@ api.MapPost("/onboarding/communities", async (
 api.MapGet("/pricing/catalog", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
-    PortalPricingCatalogProxyService pricingCatalog,
+    PortalStripeCatalogService pricingCatalog,
     CancellationToken ct) =>
 {
     if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
@@ -544,9 +576,7 @@ api.MapGet("/pricing/catalog", async (
     if (countryCode == "ZZ")
         return Results.NotFound(new { countryCode, message = "The community has no supported billing country." });
 
-    var catalog = await pricingCatalog.GetAsync(countryCode, ct);
-    if (catalog is null || !catalog.PricingAvailable)
-        return Results.NotFound(new { countryCode, message = "No active local price catalogue is available." });
+    var catalog = await pricingCatalog.GetWebsiteCatalogAsync(countryCode, ct);
     return Results.Ok(catalog);
 });
 
