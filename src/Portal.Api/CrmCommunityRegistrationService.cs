@@ -77,6 +77,20 @@ public sealed class CrmCommunityRegistrationService
             throw new CommunityRegistrationException(409, "W Dynamics CRM istnieje więcej niż jeden profil zarządcy z tym adresem e-mail. Wymagana jest weryfikacja przez obsługę.");
 
         var manager = managers.SingleOrDefault();
+
+        // Existing resident/board/accountant CRM contacts must not be able to
+        // elevate themselves by calling the community-registration endpoint.
+        // A first-time Portal manager has no CRM contact yet; a legacy manager
+        // may be recognized by the dedicated new_zarzadca profile.
+        if (contact is not null &&
+            contact.GetAttributeValue<OptionSetValue>("new_stanowisko")?.Value != ManagerRole &&
+            manager is null)
+        {
+            throw new CommunityRegistrationException(
+                403,
+                "To konto nie ma uprawnień zarządcy do rejestracji wspólnoty. Skontaktuj się z administratorem ServiceApp.");
+        }
+
         var now = DateTime.UtcNow;
         var subscription = ResolveSubscription(manager, now);
         if (!CountryAllowsPlan(country, subscription.PlanValue))
