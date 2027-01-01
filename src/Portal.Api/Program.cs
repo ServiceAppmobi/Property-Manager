@@ -22,7 +22,7 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     using var service = new ServiceClient(crmConnection);
     if (!service.IsReady)
         throw new InvalidOperationException("Dynamics CRM connection failed: " + service.LastError);
-    var selected = new[] { "account", "contact", "new_lokal" };
+    var selected = new[] { "account", "contact", "new_lokal", "new_zarzadca", "pricelevel" };
     var report = new Dictionary<string, object>();
     foreach (var logicalName in selected)
     {
@@ -60,6 +60,36 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
             .ToArray();
         report[logicalName] = new { attributes, relationships };
     }
+    var communityQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("account")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet(
+            "businesstypecode", "new_cennik", "new_jednostkabiznesowa",
+            "new_okrestrwaniaumowy", "new_paneldlalokatorow", "new_ty",
+            "new_zakonczenieuslugiwdniu", "new_zarzadcawspolnoty",
+            "new_statuskonta", "new_typkonta", "primarycontactid", "address1_country"),
+        TopCount = 8,
+        Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
+        {
+            Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
+                "businesstypecode", Microsoft.Xrm.Sdk.Query.ConditionOperator.Equal, 1) }
+        }
+    };
+    var examples = service.RetrieveMultiple(communityQuery).Entities.Select(entity => new
+    {
+        businessType = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("businesstypecode")?.Value,
+        contractDuration = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_okrestrwaniaumowy")?.Value,
+        portalTier = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_paneldlalokatorow")?.Value,
+        billingType = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_ty")?.Value,
+        accountStatus = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_statuskonta")?.Value,
+        accountType = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_typkonta")?.Value,
+        endDate = entity.GetAttributeValue<DateTime?>("new_zakonczenieuslugiwdniu"),
+        country = entity.GetAttributeValue<string>("address1_country"),
+        priceList = entity.GetAttributeValue<EntityReference>("new_cennik")?.Name,
+        businessUnit = entity.GetAttributeValue<EntityReference>("new_jednostkabiznesowa")?.Name,
+        managerEntity = entity.GetAttributeValue<EntityReference>("new_zarzadcawspolnoty")?.Name,
+        primaryContactPresent = entity.GetAttributeValue<EntityReference>("primarycontactid") is not null
+    }).ToArray();
+    report["existingCommunityDefaults"] = examples;
     Console.WriteLine("DYNAMICS_CRM_METADATA " + System.Text.Json.JsonSerializer.Serialize(report));
     return;
 }
