@@ -21,6 +21,47 @@ export interface PortalIdentity {
   accessToken: string;
   memberships: PortalMembership[];
 }
+
+export interface PortalOnboardingCountry {
+  countryId: string;
+  name: string;
+  countryCode: string;
+  dialingPrefix: string | null;
+  basicAvailable: boolean;
+  proAvailable: boolean;
+  enterpriseAvailable: boolean;
+}
+
+export interface CreatePortalCommunityRequest {
+  countryId: string;
+  communityName: string;
+  communityAddress: string;
+  communityCity: string;
+  communityRegion: string;
+  communityPostalCode: string;
+  managerFirstName: string;
+  managerLastName: string;
+  managerPhone: string;
+  managerAddress: string;
+  managerCity: string;
+  managerRegion: string;
+  managerPostalCode: string;
+  managerCompanyName?: string | null;
+  managerTaxNumber?: string | null;
+  managerRegistryNumber?: string | null;
+}
+
+export interface PortalCommunityRegistrationResult {
+  community: {
+    communityId: string;
+    communityName: string;
+    trialEndsAt: string;
+    plan: string;
+    isTrial: boolean;
+    alreadyExisted: boolean;
+  };
+  memberships: PortalMembership[];
+}
 export function cognitoConfigurationError(): string | null {
   if (!userPoolId || !userPoolClientId) return "Brak konfiguracji Cognito. Ustaw VITE_COGNITO_USER_POOL_ID i VITE_COGNITO_APP_CLIENT_ID.";
   if (!import.meta.env.VITE_PORTAL_API_BASE_URL) return "Brak adresu API Portalu. Ustaw VITE_PORTAL_API_BASE_URL.";
@@ -51,4 +92,39 @@ export async function getPortalAccessToken(): Promise<string> {
   const token = session.tokens?.accessToken?.toString();
   if (!token) throw new Error("Sesja wygasła. Zaloguj się ponownie.");
   return token;
+}
+
+async function portalOnboardingRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = await getPortalAccessToken();
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  headers.set("Authorization", `Bearer ${token}`);
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  const response = await fetch(new URL(path, import.meta.env.VITE_PORTAL_API_BASE_URL), {
+    ...init,
+    headers,
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: string; detail?: string; title?: string } | null;
+    throw new Error(payload?.message || payload?.detail || payload?.title ||
+      (response.status === 403 ? "Rejestracja lub wybrany plan nie są dostępne w tym kraju." :
+       "Nie udało się wykonać operacji rejestracji."));
+  }
+  return response.json() as Promise<T>;
+}
+
+export function listPortalOnboardingCountries(): Promise<PortalOnboardingCountry[]> {
+  return portalOnboardingRequest("/api/v1/onboarding/countries");
+}
+
+export function createPortalCommunity(
+  request: CreatePortalCommunityRequest,
+): Promise<PortalCommunityRegistrationResult> {
+  return portalOnboardingRequest("/api/v1/onboarding/communities", {
+    method: "POST",
+    body: JSON.stringify(request),
+  });
 }
