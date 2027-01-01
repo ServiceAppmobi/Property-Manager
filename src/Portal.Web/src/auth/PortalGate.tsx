@@ -281,17 +281,19 @@ export default function PortalGate() {
                  </div>)}
                </div>
              </div>}
-             {(pricingCatalog?.channelRates?.sms||pricingCatalog?.channelRates?.whatsapp)&&<div className="mt-4">
+             {pricingCatalog&&(pricingCatalog.smsPricingPublishable||pricingCatalog.whatsappPricingPublishable)&&<div className="mt-4">
                <p className="text-xs font-semibold text-slate-700">Opłaty za przekroczenie pakietu</p>
                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                 {pricingCatalog.channelRates.sms&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">SMS</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.sms.overageRateBrl)} / wiadomość</p></div>}
-                 {pricingCatalog.channelRates.whatsapp&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">WhatsApp</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.whatsapp.overageRateBrl)} / wiadomość</p></div>}
+                 {pricingCatalog.channelRates.sms&&pricingCatalog.smsPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">SMS</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.sms.overageRateBrl)} / wiadomość</p></div>}
+                 {pricingCatalog.channelRates.whatsapp&&pricingCatalog.whatsappPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">WhatsApp</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.whatsapp.overageRateBrl)} / wiadomość</p></div>}
                </div>
              </div>}
-             {pricingCatalog&&pricingCatalog.channelBundles.length>0&&<div className="mt-4">
+             {pricingCatalog&&!pricingCatalog.smsPricingPublishable&&<p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny SMS są ukryte do czasu potwierdzenia marży, opłat operatorów i liczby segmentów. Szczegóły widzi zarządca w audycie kosztów.</p>}
+             {pricingCatalog&&!pricingCatalog.whatsappPricingPublishable&&<p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny WhatsApp pozostają ukryte do czasu weryfikacji opłat Meta według kategorii wiadomości.</p>}
+             {pricingCatalog&&pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).length>0&&<div className="mt-4">
                <p className="text-xs font-semibold text-slate-700">Pakiety wiadomości</p>
                <div className="mt-2 divide-y divide-slate-100">
-                 {pricingCatalog.channelBundles.map(bundle=><div key={bundle.priceId} className="flex items-start justify-between gap-3 py-2 text-sm">
+                 {pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).map(bundle=><div key={bundle.priceId} className="flex items-start justify-between gap-3 py-2 text-sm">
                    <div><p className="font-medium capitalize text-slate-800">{bundle.channel} · {bundle.packageSize} / miesiąc</p><p className="text-xs text-slate-500">{bundle.productName}</p></div>
                    <p className="shrink-0 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.priceAmount)}</p>
                  </div>)}
