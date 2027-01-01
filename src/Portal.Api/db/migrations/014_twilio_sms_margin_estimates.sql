@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS portal_twilio_sms_margin_estimates (
     current_overage_price_local numeric(20,10),
     estimated_gross_margin numeric(6,5),
     bundle_estimates jsonb NOT NULL DEFAULT '[]'::jsonb,
+    is_publishable boolean NOT NULL DEFAULT false,
     target_gross_margin numeric(6,5) NOT NULL DEFAULT 0.50000,
     status varchar(64) NOT NULL,
     validation_note text NOT NULL,
