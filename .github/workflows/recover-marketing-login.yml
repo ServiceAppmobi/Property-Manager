@@ -1,0 +1,52 @@
+name: Recover marketing login popup source
+on:
+  push:
+    branches:
+      - work/restore-marketing-login-popup
+    paths:
+      - .github/workflows/recover-marketing-login.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract original marketing source and locate popup implementation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/marketing /tmp/recovery
+          tar -xzf "Serviceapp+Nowoczesna+Strona+Www.tar.gz" -C /tmp/marketing
+          find /tmp/marketing -type f | sort > /tmp/recovery/files.txt
+          grep -RniE 'login|register|demo|language|modal|popup' /tmp/marketing \
+            --include='*.html' --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' --include='*.css' \
+            > /tmp/recovery/matches.txt || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          root=Path('/tmp/marketing')
+          out=Path('/tmp/recovery/source')
+          out.mkdir(parents=True, exist_ok=True)
+          patterns=re.compile(r'login|register|demo|language|modal|popup', re.I)
+          candidates=[]
+          for p in root.rglob('*'):
+              if not p.is_file() or p.suffix.lower() not in {'.html','.js','.jsx','.ts','.tsx','.css'}:
+                  continue
+              try: data=p.read_text(errors='ignore')
+              except Exception: continue
+              if patterns.search(data) and len(data) < 2_000_000:
+                  candidates.append(p)
+          for p in candidates:
+              rel=p.relative_to(root)
+              dest=out/rel
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(p,dest)
+          (Path('/tmp/recovery')/'candidate-count.txt').write_text(str(len(candidates)))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketing-login-popup-source
+          path: /tmp/recovery/
+          retention-days: 3
