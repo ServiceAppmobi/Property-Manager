@@ -334,10 +334,14 @@ var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
 var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
 var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
-var crmPricingCatalog = new CrmPricingCatalogService(portalCrmConnection);
+
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddHttpClient();
+builder.Services.AddHttpClient<PortalPricingCatalogProxyService>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["SERVICEAPP_PRICING_API_BASE_URL"] ?? "https://serviceapp.mobi");
+});
 builder.Services.AddHostedService<TwilioPricingSyncService>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -418,24 +422,7 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
     }
 });
 
-app.MapGet("/api/public/pricing/catalog", (HttpContext http, string? countryCode) =>
-{
-    var selectedCountry = countryCode ??
-        http.Request.Headers["CloudFront-Viewer-Country"].FirstOrDefault() ??
-        http.Request.Headers["CF-IPCountry"].FirstOrDefault();
-    try
-    {
-        var normalized = CrmPricingCatalogService.NormalizeCountryCode(selectedCountry);
-        var catalog = crmPricingCatalog.GetCountryPriceList(normalized);
-        if (catalog is null)
-            return Results.NotFound(new { countryCode = normalized, message = "No active local price list is available." });
-        return Results.Ok(catalog);
-    }
-    catch (ArgumentException)
-    {
-        return Results.BadRequest(new { message = "Select a valid two-letter country code." });
-    }
-});
+
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 
@@ -527,6 +514,7 @@ api.MapPost("/onboarding/communities", async (
 api.MapGet("/pricing/catalog", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
+    PortalPricingCatalogProxyService pricingCatalog,
     CancellationToken ct) =>
 {
     if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
@@ -549,15 +537,14 @@ api.MapGet("/pricing/catalog", async (
         var value = await countryQuery.ExecuteScalarAsync(ct);
         countryCode = value?.ToString()?.Trim() ?? "ZZ";
     }
-
-    var catalog = crmPricingCatalog.GetCountryPriceList(countryCode);
     await transaction.CommitAsync(ct);
-    if (catalog is null)
-        return Results.NotFound(new
-        {
-            countryCode,
-            message = "No active CRM price list is configured for this community country."
-        });
+
+    if (countryCode == "ZZ")
+        return Results.NotFound(new { countryCode, message = "The community has no supported billing country." });
+
+    var catalog = await pricingCatalog.GetAsync(countryCode, ct);
+    if (catalog is null || !catalog.PricingAvailable)
+        return Results.NotFound(new { countryCode, message = "No active local price catalogue is available." });
     return Results.Ok(catalog);
 });
 
