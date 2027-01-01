@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PortalApiClient, type CommonAreaItem, type BookingItem, type FacilityBlockItem, type PortalRole } from "./api/portalApi";
 import type { PortalMembership } from "./auth/cognito";
+import PortalVisualModuleScreen from "./components/PortalVisualModuleScreen";
 import { getPortalAccessToken } from "./auth/cognito";
 import {
   LayoutDashboard, Wallet, Building2, Users, CalendarDays, ClipboardList, CreditCard,
@@ -52,6 +53,7 @@ const navigation = [
   {id:"pricing",label:"Pricing",icon:Wallet},
   {id:"audit",label:"Audit Trail",icon:ClipboardList},
 ];
+const visualModuleKey:Record<string,string> = {ev:"evCharger",parking:"guestParking",spa:"spaSauna",hall:"communityHall",grill:"grillGarden",cowork:"coworking",workroom:"workRoom"};
 const money = new Intl.NumberFormat("pl-PL",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 export interface PortalPreviewSession { accessToken:string; tenantId:string; tenantName:string; role:PortalRole; username:string; memberships:PortalMembership[]; }
 export default function PortalPreview({session,onSignOut,onCreateCommunity,onSelectCommunity,demoMode=false}:{session:PortalPreviewSession;onSignOut:()=>void;onCreateCommunity:()=>void;onSelectCommunity:(tenantId:string)=>void;demoMode?:boolean}){
@@ -194,7 +196,7 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
               </label>)}</div>
             </div>
             <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-xs leading-5 text-blue-900">Lokalne nadawanie dostępu jest wyłączone. Moduły będą widoczne wyłącznie na podstawie konfiguracji wspólnoty.</div>
-          </section>:active==="module"?<section className="rounded-2xl border border-slate-200 bg-white p-6"><div className="flex flex-col gap-5 md:flex-row md:items-start"><div className="rounded-2xl bg-blue-50 p-4 text-[#1768c4]">{React.createElement(modules.find(m=>m.id===activeModule)?.icon??Waves,{size:30})}</div><div className="flex-1"><div className="text-xs font-semibold uppercase tracking-wider text-blue-600">Moduł rezerwacyjny</div><h3 className="mt-1 text-xl font-bold text-[#142d4d]">{modules.find(m=>m.id===activeModule)?.label}</h3><p className="mt-2 text-sm text-slate-500">{modules.find(m=>m.id===activeModule)?.description}. Moduł będzie korzystał ze wspólnego kalendarza, reguł dostępności, limitów i historii operacji.</p><div className="mt-5 grid gap-3 sm:grid-cols-3">{[{l:"Zasoby",v:"Konfiguracja"},{l:"Rezerwacje",v:"Kalendarz i lista"},{l:"Reguły",v:"Dostępność i limity"}].map(x=><div key={x.l} className="rounded-xl bg-slate-50 p-4"><div className="text-xs text-slate-400">{x.l}</div><div className="mt-1 text-sm font-semibold text-slate-700">{x.v}</div></div>)}</div></div><div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-xs text-blue-900 md:max-w-[230px]"><ShieldCheck size={18}/><b className="mt-2 block">Sterowanie przez wspólnotę</b><p className="mt-1 leading-5">Moduł powinien być widoczny mieszkańcom wyłącznie po aktywowaniu go przez administratora wspólnoty.</p></div></div></section>:active==="calendar"?<section className="space-y-4">
+          </section>:active==="module"?<PortalVisualModuleScreen moduleKey={visualModuleKey[activeModule]??activeModule} communityName={session.tenantName}/>:active==="calendar"?<section className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-bold text-[#142d4d]">Kalendarz i rezerwacje</h3><p className="mt-1 text-sm text-slate-500">Rzeczywiste terminy i zasoby obsługiwane bezpośrednio w Portalu.</p></div><button onClick={()=>void refreshPortalData()} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-blue-300">Odśwież dane</button></div>
               {apiError&&<div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">{apiError}</div>}
