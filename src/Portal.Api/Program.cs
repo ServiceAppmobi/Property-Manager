@@ -466,6 +466,10 @@ app.MapGet("/api/public/pricing/catalog", async (
     {
         return Results.Problem("The live Stripe catalogue is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
     }
+    catch (System.Text.Json.JsonException)
+    {
+        return Results.Problem("The live Stripe catalogue returned an invalid response.", statusCode: StatusCodes.Status502BadGateway);
+    }
 }).AllowAnonymous();
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
