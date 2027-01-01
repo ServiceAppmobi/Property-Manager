@@ -55,7 +55,13 @@ public sealed record PortalStripeWebsiteCatalog(
     IReadOnlyList<PortalStripeChannelBundle> ChannelBundles,
     string CatalogVersion,
     decimal? UsdToLocalFxRate,
-    DateOnly? FxRateDate);
+    DateOnly? FxRateDate)
+{
+    public bool SmsPricingPublishable { get; init; }
+    public string SmsPricingStatus { get; init; } = "awaiting_cost_snapshot";
+    public bool WhatsappPricingPublishable { get; init; }
+    public string WhatsappPricingStatus { get; init; } = "meta_category_rates_required";
+}
 
 /// <summary>
 /// Read-only catalogue adapter for the Hexagon DSD Stripe account.
