@@ -54,7 +54,7 @@ const navigation = [
 ];
 const money = new Intl.NumberFormat("pl-PL",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 export interface PortalPreviewSession { accessToken:string; tenantId:string; tenantName:string; role:PortalRole; username:string; memberships:PortalMembership[]; }
-export default function PortalPreview({session,onSignOut,onCreateCommunity,onSelectCommunity}:{session:PortalPreviewSession;onSignOut:()=>void;onCreateCommunity:()=>void;onSelectCommunity:(tenantId:string)=>void}){
+export default function PortalPreview({session,onSignOut,onCreateCommunity,onSelectCommunity,demoMode=false}:{session:PortalPreviewSession;onSignOut:()=>void;onCreateCommunity:()=>void;onSelectCommunity:(tenantId:string)=>void;demoMode?:boolean}){
   const [active,setActive]=useState("dashboard");
   const [activeModule,setActiveModule]=useState("pool");
   const [search,setSearch]=useState("");
@@ -77,6 +77,7 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
   const [commonAreaBusy,setCommonAreaBusy]=useState(false);
   const api=useMemo(()=>new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,async()=>({accessToken:await getPortalAccessToken(),tenantId:session.tenantId})),[session.accessToken,session.tenantId]);
   async function refreshPortalData(){
+    if(demoMode){setApiLoading(false);setCommonAreas([]);setBookings([]);setFacilityBlocks([]);setApiError(null);return;}
     setApiLoading(true);setApiError(null);
     const results=await Promise.allSettled([api.listCommonAreas(),api.listBookings(),api.listFacilityBlocks()]);
     if(results[0].status==="fulfilled")setCommonAreas(results[0].value);
@@ -86,9 +87,10 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
     if(failed.length)setApiError("Nie udało się pobrać danych: "+failed.join(", ")+". Sprawdź swoje uprawnienia lub spróbuj ponownie.");
     setApiLoading(false);
   }
-  useEffect(()=>{void refreshPortalData();},[api]);
+  useEffect(()=>{void refreshPortalData();},[api,demoMode]);
   async function createPortalBooking(e:React.FormEvent){
     e.preventDefault();
+    if(demoMode){setApiError("Tryb demonstracyjny: zapisywanie danych jest wyłączone.");return;}
     if(!bookingFacility||!bookingStarts||!bookingEnds)return;
     setBookingBusy(true);setApiError(null);
     try{
@@ -100,6 +102,7 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
   }
   async function createPortalCommonArea(e:React.FormEvent){
     e.preventDefault();
+    if(demoMode){setApiError("Tryb demonstracyjny: zapisywanie danych jest wyłączone.");return;}
     if(!commonAreaName.trim())return;
     setCommonAreaBusy(true);setApiError(null);
     try{
@@ -110,11 +113,13 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
     finally{setCommonAreaBusy(false);}
   }
   async function togglePortalCommonArea(area:CommonAreaItem){
+    if(demoMode){setApiError("Tryb demonstracyjny: zmiany są wyłączone.");return;}
     setApiError(null);
     try{await api.updateCommonArea(area.id,{name:area.name,description:area.description,capacity:area.capacity,requireApproval:area.requireApproval,isActive:!area.isActive});await refreshPortalData();}
     catch(err){setApiError(err instanceof Error?err.message:"Nie udało się zmienić zasobu.");}
   }
   async function changePortalBookingStatus(id:string,status:"approved"|"rejected"|"cancelled"){
+    if(demoMode){setApiError("Tryb demonstracyjny: zmiany są wyłączone.");return;}
     setApiError(null);
     try{await api.updateBookingStatus(id,status);await refreshPortalData();}
     catch(err){setApiError(err instanceof Error?err.message:"Nie udało się zmienić statusu rezerwacji.");}
@@ -156,7 +161,7 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
         </header>
         <div className="mx-auto max-w-[1500px] space-y-6 p-4 md:p-8">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><div className="text-xs font-semibold uppercase tracking-[.15em] text-[#2672d8]">Premium Blue · Console</div><h2 className="mt-1 text-2xl font-bold tracking-tight text-[#142d4d]">{active==="dashboard"?"Dzień dobry. Oto przegląd Twoich wspólnot.":title}</h2><p className="mt-1 text-sm text-slate-500">{active==="dashboard"?"Zarządzaj nieruchomościami, mieszkańcami, usługami i rezerwacjami w jednym miejscu.":"Przegląd modułu i dostępnych funkcji portalu."}</p></div><div className="flex flex-wrap gap-2"><button className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-blue-300"><Clock3 size={15}/> Ostatnie 30 dni</button>{session.role==="manager"&&<button onClick={onCreateCommunity} className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-xs font-semibold text-[#1768c4] shadow-sm hover:border-blue-400"><Plus size={15}/> Dodaj wspólnotę</button>}<button className="inline-flex items-center gap-2 rounded-xl bg-[#1768c4] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#1258a8]"><Plus size={15}/> Nowa operacja</button></div></div>
-          <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900"><div className="flex items-start gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><div><b>Połączenie z systemem operacyjnym aktywne.</b> Kalendarze, zasoby i rezerwacje są obsługiwane bezpośrednio w Portalu. Dane wspólnot i uprawnień pozostają synchronizowane z systemem firmowym.</div></div></div>
+          {demoMode?<div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900"><div className="flex items-start gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><div><b>Publiczny podgląd demonstracyjny.</b> Dane są przykładowe. Dostęp do rzeczywistych wspólnot i operacji wymaga zalogowania.</div></div></div>:<div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900"><div className="flex items-start gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><div><b>Połączenie z systemem operacyjnym aktywne.</b> Kalendarze, zasoby i rezerwacje są obsługiwane bezpośrednio w Portalu. Dane wspólnot i uprawnień pozostają synchronizowane z systemem firmowym.</div></div></div>}
           {active==="dashboard"||active==="profitability"?<>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[{label:"Aktywne zasoby",value:apiLoading?"…":String(commonAreas.filter(x=>x.isActive).length),sub:"Dane operacyjne Portalu",icon:Building2},{label:"Rezerwacje",value:apiLoading?"…":String(bookings.length),sub:"Wybrana wspólnota",icon:CalendarDays},{label:"Blokady",value:apiLoading?"…":String(facilityBlocks.length),sub:"Dostępność zasobów",icon:Clock3},{label:"Rola dostępu",value:session.role,sub:"Uprawnienia konta",icon:ShieldCheck}].map((k,i)=>{const Icon=k.icon;return <div key={k.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><span className="text-xs font-medium text-slate-500">{k.label}</span><span className="rounded-xl bg-blue-50 p-2.5 text-[#1768c4]"><Icon size={18}/></span></div><div className="mt-4 text-3xl font-bold tracking-tight text-[#142d4d]">{k.value}</div><div className="mt-1 text-xs text-slate-400">{k.sub}</div></div>})}
