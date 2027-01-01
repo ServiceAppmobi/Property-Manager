@@ -51,9 +51,6 @@ public sealed class CrmCommunityRegistrationService
         var country = service.Retrieve("new_panstwo", request.CountryId, CountryColumns());
         var countryOption = ToCountryOption(country)
             ?? throw new CommunityRegistrationException(400, "Wybrany kraj nie ma kompletnej konfiguracji w systemie.");
-        if (!countryOption.BasicAvailable)
-            throw new CommunityRegistrationException(403, "Plan Basic nie jest obecnie dostępny w wybranym kraju.");
-
         var priceList = country.GetAttributeValue<EntityReference>("new_cennik");
         if (priceList is null)
             throw new CommunityRegistrationException(409, "Dla wybranego kraju nie skonfigurowano cennika.");
@@ -87,7 +84,7 @@ public sealed class CrmCommunityRegistrationService
 
         var contactId = contact?.Id ?? Guid.NewGuid();
         var managerId = manager?.Id ?? Guid.NewGuid();
-        var existingCommunity = FindExistingCommunity(service, request, contactId, managerId);
+        var existingCommunity = FindExistingCommunity(service, request, countryOption.Name, contactId, managerId);
         if (existingCommunity is not null)
         {
             return new CommunityRegistrationResult(
@@ -243,7 +240,7 @@ public sealed class CrmCommunityRegistrationService
 
     private static Entity? FindExistingCommunity(
         IOrganizationService service, CreateCommunityRequest request,
-        Guid contactId, Guid managerId)
+        string countryName, Guid contactId, Guid managerId)
     {
         var query = new QueryExpression("account")
         {
@@ -256,7 +253,8 @@ public sealed class CrmCommunityRegistrationService
                     new ConditionExpression("name", ConditionOperator.Equal, request.CommunityName.Trim()),
                     new ConditionExpression("address1_line1", ConditionOperator.Equal, request.CommunityAddress.Trim()),
                     new ConditionExpression("address1_city", ConditionOperator.Equal, request.CommunityCity.Trim()),
-                    new ConditionExpression("address1_postalcode", ConditionOperator.Equal, request.CommunityPostalCode.Trim())
+                    new ConditionExpression("address1_postalcode", ConditionOperator.Equal, request.CommunityPostalCode.Trim()),
+                    new ConditionExpression("address1_country", ConditionOperator.Equal, countryName)
                 }
             }
         };
