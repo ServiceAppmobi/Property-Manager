@@ -61,3 +61,5 @@ jobs:
           INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id E2365677UZXRGS --paths "/portal*" --query 'Invalidation.Id' --output text)
           echo "CloudFront invalidation: $INVALIDATION_ID"
           aws cloudfront wait invalidation-completed --distribution-id E2365677UZXRGS --id "$INVALIDATION_ID"
+
+# Trigger production publish for the authenticated-by-default Portal entry.
