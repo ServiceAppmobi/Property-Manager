@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type BookingItem, type BookingStatusHistoryItem, type CommonAreaItem, type FacilityBlockItem } from "../api/portalApi";
-import { ReservationApiClient } from "../api/reservationApi";
-import ReservationModulesPanel from "./ReservationModulesPanel";
-import { cognitoConfigurationError, getPortalAccessToken, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
+import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type PortalPricingMarginAudit, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
+import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
   const [email,setEmail]=useState("");
@@ -24,6 +22,8 @@ export default function PortalGate() {
   const [bookingHistory,setBookingHistory]=useState<Record<string,BookingStatusHistoryItem[]>>({});
   const [historyOpen,setHistoryOpen]=useState<Record<string,boolean>>({});
   const [blocks,setBlocks]=useState<FacilityBlockItem[]>([]);
+  const [cases,setCases]=useState<CaseItem[]>([]),[announcements,setAnnouncements]=useState<AnnouncementItem[]>([]),[proposals,setProposals]=useState<ProposalItem[]>([]),[votes,setVotes]=useState<VoteItem[]>([]);
+  const [caseTitle,setCaseTitle]=useState(""),[announcementTitle,setAnnouncementTitle]=useState(""),[announcementBody,setAnnouncementBody]=useState(""),[proposalTitle,setProposalTitle]=useState(""),[proposalDescription,setProposalDescription]=useState(""),[voteTitle,setVoteTitle]=useState(""),[voteDescription,setVoteDescription]=useState(""),[voteOptions,setVoteOptions]=useState(["",""]),[voteEndsAt,setVoteEndsAt]=useState("");
   const [bookingFacility,setBookingFacility]=useState("");
   const [bookingStarts,setBookingStarts]=useState("");
   const [bookingEnds,setBookingEnds]=useState("");
@@ -39,6 +39,10 @@ export default function PortalGate() {
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const [communityTimeZone,setCommunityTimeZone]=useState("");
   const [timeZoneLoading,setTimeZoneLoading]=useState(false);
+  const [pricingCatalog,setPricingCatalog]=useState<PortalPricingCatalog|null>(null);
+  const [pricingLoading,setPricingLoading]=useState(false);
+  const [pricingError,setPricingError]=useState<string|null>(null);
+  const [pricingAudit,setPricingAudit]=useState<PortalPricingMarginAudit|null>(null);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
     const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+calendarOffset*7+index);
@@ -48,6 +52,15 @@ export default function PortalGate() {
     }).sort((a,b)=>new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime());
     return {date,bookings:dayBookings};
   });
+
+  const pricingBundleAudits = (() => {
+    if (!pricingAudit) return [] as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    try {
+      return JSON.parse(pricingAudit.bundleEstimatesJson) as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    } catch {
+      return [];
+    }
+  })();
 
   async function refreshMemberships(){
     const next=await loadPortalIdentity();
@@ -87,13 +100,36 @@ export default function PortalGate() {
   }
   async function loadModules(membership:PortalMembership, currentIdentity:PortalIdentity){
     setLoadingData(true); setModuleError(null);
-    setCommonAreas([]); setBookings([]); setBlocks([]);
-    const client=new ReservationApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,membership.tenantId,()=>getPortalAccessToken());
-    try {
-      await client.verifyTenantContext();
-    } catch(err) {
-      setModuleError(err instanceof Error?err.message:"Nie udało się zweryfikować dostępu do wspólnoty.");
-    } finally { setLoadingData(false); }
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    const results=await Promise.allSettled([client.listCommonAreas(),client.listBookings(),client.listFacilityBlocks(),client.listCases(),client.listAnnouncements(),client.listProposals(),client.listVotes()]);
+    if(results[0].status==="fulfilled") setCommonAreas(results[0].value);
+    else setCommonAreas([]);
+    if(results[1].status==="fulfilled") setBookings(results[1].value);
+    else setBookings([]);
+    if(results[2].status==="fulfilled") setBlocks(results[2].value); else setBlocks([]);
+    if(results[3].status==="fulfilled") setCases(results[3].value); else setCases([]);
+    if(results[4].status==="fulfilled") setAnnouncements(results[4].value); else setAnnouncements([]);
+    if(results[5].status==="fulfilled") setProposals(results[5].value); else setProposals([]);
+    if(results[6].status==="fulfilled") setVotes(results[6].value); else setVotes([]);
+    const failures:string[]=[];
+    if(results[0].status==="rejected") failures.push("części wspólnych");
+    if(results[1].status==="rejected") failures.push("rezerwacji");
+    if(results[2].status==="rejected") failures.push("blokad obiektów");
+    if(results[3].status==="rejected") failures.push("zgłoszeń");
+    if(results[4].status==="rejected") failures.push("ogłoszeń");
+    if(results[5].status==="rejected") failures.push("propozycji");
+    if(results[6].status==="rejected") failures.push("głosowań");
+    if(failures.length) setModuleError("Nie udało się pobrać danych Portalu: "+failures.join(", ")+". Sprawdź dostęp API i uprawnienia.");
+    setLoadingData(false);
+  }
+  async function loadTenantTimeZone(membership:PortalMembership,currentIdentity:PortalIdentity){
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    setTimeZoneLoading(true);
+    try{
+      const settings=await client.getTenantSettings();
+      setCommunityTimeZone(settings.timeZone??"");
+    }catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się pobrać strefy czasowej wspólnoty.");}
+    finally{setTimeZoneLoading(false);}
   }
   async function saveTenantTimeZone(){
     if(!selected||!identity||!communityTimeZone.trim())return;
@@ -170,32 +206,58 @@ export default function PortalGate() {
     try{await client.updateBookingStatus(bookingId,status);await loadModules(selected,identity);}
     catch(err){setModuleError(err instanceof Error?err.message:"Nie udało się zmienić statusu rezerwacji.");}
   }
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);}
 
-  return <main className="portal-shell min-h-screen flex items-center justify-center p-4">
-    <section className="portal-frame w-full bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
-      <header className="portal-brandbar">
-        <div className="portal-brand-lockup"><span className="portal-brand-mark">SA</span><span><b className="portal-brand-name">ServiceApp</b><small className="portal-brand-caption">PORTAL ZARZĄDCY NIERUCHOMOŚCI</small></span></div>
-        <span className="portal-security-chip"><span className="portal-security-dot"/> Dostęp chroniony</span>
-      </header>
-      <div className="portal-page-intro">
-        <div className="portal-eyebrow">{identity ? "CENTRUM ZARZĄDZANIA" : "BEZPIECZNY DOSTĘP"}</div>
-        <h1 className="text-2xl font-bold text-slate-900 mt-2">{identity ? "Panel zarządzania wspólnotą" : "Bezpieczny dostęp do wspólnoty"}</h1>
-        <p className="text-sm text-slate-600 mt-2">{identity ? "Zarządzaj obiektami, dostępnością i rezerwacjami w jednym miejscu." : "Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera."}</p>
-      </div>
+  async function createCase(){if(!selected||!identity||!caseTitle.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createCase({title:caseTitle.trim()});setCaseTitle("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd zgłoszenia.");}}
+  async function changeCaseStatus(id:string,status:"open"|"in_progress"|"resolved"|"closed"){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.updateCaseStatus(id,status);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd statusu zgłoszenia.");}}
+  async function createAnnouncement(){if(!selected||!identity||!announcementTitle.trim()||!announcementBody.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createAnnouncement({title:announcementTitle.trim(),body:announcementBody.trim(),publishImmediately:true});setAnnouncementTitle("");setAnnouncementBody("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd ogłoszenia.");}}
+  async function createProposal(){if(!selected||!identity||!proposalTitle.trim())return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createProposal({title:proposalTitle.trim(),description:proposalDescription.trim()});setProposalTitle("");setProposalDescription("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd propozycji.");}}
+  async function createVote(){if(!selected||!identity||!voteTitle.trim())return;const options=voteOptions.map(x=>x.trim()).filter(Boolean);if(options.length<2){setModuleError("Wymagane są co najmniej dwie opcje.");return;}const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createVote({title:voteTitle.trim(),description:voteDescription.trim(),options,endsAt:voteEndsAt?new Date(voteEndsAt).toISOString():null});setVoteTitle("");setVoteDescription("");setVoteOptions(["",""]);setVoteEndsAt("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd głosowania.");}}
+  async function castVote(voteId:string,optionId:string){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.castVote(voteId,optionId);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Nie udało się oddać głosu.");}}
+
+  async function loadPricingCatalog(membership:PortalMembership,currentIdentity:PortalIdentity){
+    setPricingLoading(true);setPricingError(null);setPricingCatalog(null);setPricingAudit(null);
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    try {
+      setPricingCatalog(await client.getPricingCatalog());
+    } catch (err) {
+      setPricingError(err instanceof Error ? err.message : "Nie udało się pobrać cennika dla kraju wspólnoty.");
+    }
+    // The manager cost audit remains useful even while the Stripe account key is being corrected.
+    try {
+      setPricingAudit(await client.getPricingMarginAudit());
+    } catch {
+      setPricingAudit(null);
+    } finally {
+      setPricingLoading(false);
+    }
+  }
+
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
+
+  return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+    <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+      <div className="text-xs font-bold tracking-[.18em] text-blue-700 uppercase">Portal Zarządcy</div>
+      <h1 className="text-2xl font-bold text-slate-900 mt-2">Bezpieczny dostęp do wspólnoty</h1>
+      <p className="text-sm text-slate-600 mt-2">Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera.</p>
       {configError ? <div role="alert" className="mt-6 rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">{configError}</div> :
-      identity ? <div className="portal-workspace mt-6">
+      identity ? <div className="mt-6">
         <p className="text-sm text-slate-600">Zalogowano jako <b>{identity.username}</b>.</p>
         <h2 className="font-semibold mt-5">Twoje wspólnoty</h2>
-        {identity.memberships.length===0 ? <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-2">Konto nie ma jeszcze aktywnego członkostwa. Administrator musi nadać dostęp.</p> :
-          <div className="portal-membership-grid grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
-            <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode ? m.countryCode + " · " : ""}Dostęp zarządczy</span>
+        {identity.memberships.length===0 ? <section className="mt-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
+          <h2 className="font-semibold text-slate-900">Witamy w Portalu Zarządcy</h2>
+          <p className="mt-1 text-sm leading-6 text-slate-600">Twoje konto jest aktywne. Brak przypisanej wspólnoty jest normalny dla nowego użytkownika i nie ogranicza dostępu do panelu startowego.</p>
+          <div className="mt-4 rounded-xl border border-blue-100 bg-white p-4">
+            <h3 className="text-sm font-semibold text-slate-900">Zacznij od utworzenia wspólnoty</h3>
+            <p className="mt-1 text-sm text-slate-600">Po utworzeniu wspólnoty i powiązaniu Twojego konta z nią w Dynamics CRM pojawi się ona automatycznie na tej stronie.</p>
+            <p className="mt-3 text-xs text-slate-500">Rejestracja musi zapisywać dane w Dynamics CRM. Aktualne API nie udostępnia jeszcze bezpiecznego endpointu tworzenia wspólnot, więc nie pokazujemy formularza, który nie mógłby zapisać danych.</p>
+          </div>
+        </section> :
+          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);loadPricingCatalog(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+            <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
-        {selected && <section className="portal-selected-workspace mt-5 border-t pt-5">
-          <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Poziom uprawnień: dostęp zarządczy{selected.countryCode ? " · " + selected.countryCode : ""}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
-          <ReservationModulesPanel membership={selected} identity={identity} />
-          {false && <>
-          <section className="portal-panel mt-4 rounded-xl border p-3">
+        {selected && <section className="mt-5 border-t pt-5">
+          <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
+          <section className="mt-4 rounded-xl border p-3">
             <b className="text-sm">Strefa czasowa wspólnoty</b>
             <p className="text-xs text-slate-600 mt-1">Ustaw identyfikator IANA właściwy dla lokalizacji tej wspólnoty (np. America/Sao_Paulo, America/Mexico_City lub Europe/Madrid). Nie jest on wyliczany z kraju.</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -205,13 +267,109 @@ export default function PortalGate() {
             {selected.role!=="manager"&&<p className="text-xs text-slate-500 mt-1">Zmiana dostępna wyłącznie dla zarządcy.</p>}
             {timeZoneLoading&&<p className="text-xs text-slate-500 mt-1">Ładowanie ustawień…</p>}
           </section>
-          {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
+          <section className="mt-4 rounded-xl border border-blue-200 bg-white p-3">
+             <div className="flex flex-wrap items-start justify-between gap-2">
+               <div>
+                 <b className="text-sm text-slate-900">Cennik wspólnoty</b>
+                 <p className="mt-1 text-xs text-slate-500">Ceny z centralnego katalogu Stripe. Kraj rozliczeniowy jest pobierany z danych wspólnoty w Dynamics CRM, a nie z lokalizacji IP członka.</p>
+               </div>
+               {pricingCatalog&&<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{pricingCatalog.countryName} · {pricingCatalog.currency}</span>}
+             </div>
+             {pricingLoading&&<p className="mt-3 text-xs text-slate-500">Pobieranie lokalnego cennika…</p>}
+             {pricingError&&<p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{pricingError}</p>}
+             {pricingCatalog&&!pricingCatalog.pricingAvailable&&<p className="mt-3 text-xs text-slate-500">Nie ma jeszcze opublikowanych cen dla tego kraju.</p>}
+             {pricingCatalog&&pricingCatalog.subscriptionPricingAvailable&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Abonamenty</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                 {pricingCatalog.plans.map(plan=><div key={plan.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                   <p className="text-sm font-semibold capitalize text-slate-900">{plan.id}</p>
+                   <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.pricePerUnitBrl)} <span className="text-xs font-normal text-slate-500">/ lokal / miesiąc</span></p>
+                   {plan.minimumMonthlyBrl>0&&<p className="mt-1 text-xs text-slate-600">Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.minimumMonthlyBrl)} / miesiąc</p>}
+                 </div>)}
+               </div>
+             </div>}
+             {pricingCatalog&&(pricingCatalog.smsPricingPublishable||pricingCatalog.whatsappPricingPublishable)&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Opłaty za przekroczenie pakietu</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                 {pricingCatalog.channelRates.sms&&pricingCatalog.smsPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">SMS</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.sms.overageRateBrl)} / wiadomość</p></div>}
+                 {pricingCatalog.channelRates.whatsapp&&pricingCatalog.whatsappPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">WhatsApp</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.whatsapp.overageRateBrl)} / wiadomość</p></div>}
+               </div>
+             </div>}
+             {pricingCatalog&&!pricingCatalog.smsPricingPublishable&&<p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny SMS są ukryte do czasu potwierdzenia marży, opłat operatorów i liczby segmentów. Szczegóły widzi zarządca w audycie kosztów.</p>}
+             {pricingCatalog&&!pricingCatalog.whatsappPricingPublishable&&<p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny WhatsApp pozostają ukryte do czasu weryfikacji opłat Meta według kategorii wiadomości.</p>}
+             {pricingCatalog&&pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).length>0&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Pakiety wiadomości</p>
+               <div className="mt-2 divide-y divide-slate-100">
+                 {pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).map(bundle=><div key={bundle.priceId} className="flex items-start justify-between gap-3 py-2 text-sm">
+                   <div><p className="font-medium capitalize text-slate-800">{bundle.channel} · {bundle.packageSize} / miesiąc</p><p className="text-xs text-slate-500">{bundle.productName}</p></div>
+                   <p className="shrink-0 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.priceAmount)}</p>
+                 </div>)}
+               </div>
+             </div>}
+           </section>
+           {pricingAudit&&<section className="mt-4 rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+             <div className="flex flex-wrap items-start justify-between gap-2">
+               <b className="text-sm text-slate-900">Kontrola marży SMS · widok zarządcy</b>
+               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pricingAudit.status.startsWith("under_")?"bg-red-100 text-red-800":"bg-amber-100 text-amber-900"}`}>{pricingAudit.status}</span>
+             </div>
+             <div className="mt-3 grid gap-2 sm:grid-cols-2">
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Maksymalny koszt Twilio / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.maximumOutboundCostPerSegment)}</p>
+               </div>
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena przy marży 50% / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegment)}</p>
+               </div>
+               {pricingAudit.minimumRetailPerSegmentLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena lokalna / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegmentLocal)}</p>
+               </div>}
+               {pricingAudit.currentOveragePriceLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Aktualna cena Stripe / wiadomość</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.currentOveragePriceLocal)}</p>
+                 {pricingAudit.estimatedGrossMargin!==null&&<p className="mt-1 text-xs text-slate-500">Szacowana marża przy 1 segmencie: {(pricingAudit.estimatedGrossMargin*100).toFixed(1)}%</p>}
+               </div>}
+             </div>
+             {pricingAudit.fxRateDate&&<p className="mt-2 text-xs text-slate-500">Kurs FX: {pricingAudit.fxRate} · data: {pricingAudit.fxRateDate}</p>}
+             {pricingBundleAudits.length>0&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Kontrola pakietów przy 100% wykorzystaniu (1 segment / wiadomość)</p>
+               <div className="mt-1 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-3">
+                 {pricingBundleAudits.map(bundle=><div key={bundle.packageSize} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                   <span className="font-medium">{bundle.packageSize} SMS / miesiąc</span>
+                   <span>Aktualnie: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.currentPrice)}</span>
+                   <span>Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.minimumPriceAtOneSegmentPerMessage)}</span>
+                   <span className={bundle.status.startsWith("under_")?"font-semibold text-red-700":"font-semibold text-amber-700"}>{bundle.status}</span>
+                 </div>)}
+               </div>
+             </div>}
+             <p className="mt-3 text-xs leading-5 text-slate-600">{pricingAudit.validationNote}</p>
+             <p className="mt-2 text-xs font-semibold text-amber-800">{pricingAudit.isPublishable?"Cennik może być publikowany.":"Automatyczna publikacja zablokowana do czasu weryfikacji kosztów operatorów i liczby segmentów."}</p>
+           </section>}
+           {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
-          <div className="portal-crm-notice mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
+          <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
             <b className="text-sm text-blue-900">Dane zarządzane w Dynamics CRM</b>
             <p className="text-xs text-blue-800 mt-1">Zgłoszenia, ogłoszenia, propozycje, głosowania, mieszkańcy i dokumenty pozostają zarządzane w CRM. Integracja odczytowa CRM nie jest jeszcze podłączona w tej wersji Portalu.</p>
           </div>
-          <section className="portal-panel mt-4 rounded-xl border p-3">
+          <section className="mt-4 rounded-xl border p-3">
+
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>
+            {cases.map(x=><div key={x.id} className="mt-2 border-b pb-2 text-xs"><b>{x.reference} · {x.title}</b><span className="ml-2 text-slate-500">{x.status}</span>{(selected.role==="manager"||selected.role==="board")&&<div className="mt-1 flex gap-3">{x.status==="open"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"in_progress")} className="text-blue-700 underline">W realizacji</button>}{["open","in_progress"].includes(x.status)&&<button type="button" onClick={()=>changeCaseStatus(x.id,"resolved")} className="text-blue-700 underline">Rozwiąż</button>}{x.status==="resolved"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"closed")} className="text-blue-700 underline">Zamknij</button>}</div>}</div>)}
+            {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createCase();}} className="mt-2 flex gap-2"><input value={caseTitle} onChange={e=>setCaseTitle(e.target.value)} maxLength={180} required className="input min-w-0 flex-1" placeholder="Temat zgłoszenia"/><button className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>
+            {announcements.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><p className="text-xs text-slate-600 whitespace-pre-wrap">{x.body}</p><p className="text-[11px] text-slate-400">{new Date(x.publishedAt).toLocaleString()}</p></article>)}
+            {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-2 grid gap-2"><input value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł"/><textarea value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} maxLength={12000} required className="input" placeholder="Treść"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Opublikuj</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Propozycje mieszkańców ({proposals.length})</b>
+            {proposals.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><span className="ml-2 text-xs text-slate-500">{x.status}</span><p className="text-xs text-slate-600">{x.description}</p></article>)}
+            {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createProposal();}} className="mt-2 grid gap-2"><input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł propozycji"/><textarea value={proposalDescription} onChange={e=>setProposalDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj propozycję</button></form>}
+          </section>
+          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>
+            {votes.map(v=><article key={v.id} className="mt-2 border-b pb-2"><b className="text-sm">{v.title}</b><span className="ml-2 text-xs text-slate-500">{v.status}</span><p className="text-xs text-slate-600">{v.description}</p>{v.options.map(o=><div key={o.id} className="mt-1 flex justify-between rounded bg-slate-50 p-2 text-xs"><span>{o.label} · {o.voteCount}</span>{v.status==="open"&&!v.hasVoted?<button type="button" onClick={()=>castVote(v.id,o.id)} className="text-blue-700 underline">Głosuj</button>:o.isMyOption?<span>Twój wybór</span>:null}</div>)}</article>)}
+            {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createVote();}} className="mt-2 grid gap-2"><input value={voteTitle} onChange={e=>setVoteTitle(e.target.value)} maxLength={180} required className="input" placeholder="Temat głosowania"/><textarea value={voteDescription} onChange={e=>setVoteDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/>{voteOptions.map((o,i)=><input key={i} value={o} onChange={e=>setVoteOptions(a=>a.map((v,j)=>i===j?e.target.value:v))} maxLength={180} required className="input" placeholder={"Opcja "+(i+1)}/>)}{voteOptions.length<8&&<button type="button" onClick={()=>setVoteOptions(a=>[...a,""])} className="text-left text-xs text-blue-700 underline">Dodaj opcję</button>}{voteOptions.length>2&&<button type="button" onClick={()=>setVoteOptions(a=>a.slice(0,-1))} className="text-left text-xs underline">Usuń opcję</button>}<label className="text-xs">Termin końcowy (opcjonalnie)<input type="datetime-local" value={voteEndsAt} onChange={e=>setVoteEndsAt(e.target.value)} className="input mt-1"/></label><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Utwórz głosowanie</button></form>}
+          </section>
             <div className="flex items-center justify-between gap-2"><b className="text-sm">Części wspólne i obiekty ({commonAreas.length})</b><span className="text-xs text-slate-500">Zarządzanie w Portalu</span></div>
             <div className="mt-2 grid sm:grid-cols-2 gap-2">
               {commonAreas.map(area=><article key={area.id} className="rounded-lg border p-2 text-xs">
@@ -268,7 +426,7 @@ export default function PortalGate() {
               {!blocks.length&&<p className="text-xs text-slate-400 mt-2">Brak blokad.</p>}
             </div>
           </div>
-          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<div className="portal-panel mt-4 rounded-xl border p-3">
+          {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<div className="mt-4 rounded-xl border p-3">
             <b className="text-sm">Rezerwacja części wspólnej</b>
             <form onSubmit={e=>{e.preventDefault();createBooking();}} className="mt-2 grid sm:grid-cols-2 gap-2">
               <select value={bookingFacility} onChange={e=>setBookingFacility(e.target.value)} required className="input"><option value="">Wybierz część wspólną</option>{commonAreas.filter(x=>x.isActive).map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
@@ -286,7 +444,6 @@ export default function PortalGate() {
             <label className="text-xs">Do<input type="datetime-local" value={blockEnds} onChange={e=>setBlockEnds(e.target.value)} required className="input mt-1"/></label>
             <button disabled={!blockFacility.trim()||!blockReason.trim()||!blockStarts||!blockEnds||loadingData} className="justify-self-start rounded-lg bg-blue-700 text-white text-sm px-3 py-2 disabled:opacity-50 sm:col-span-2">Zapisz blokadę</button>
           </form>}
-          </>}
         </section>}
         <button onClick={logout} className="mt-5 text-sm text-slate-600 underline">Wyloguj</button>
       </div> : challenge ? <form onSubmit={submitCode} className="mt-6 grid gap-3">
