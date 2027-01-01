@@ -44,7 +44,7 @@ const fieldClass = "w-full rounded-xl border border-slate-200 bg-white px-3.5 py
 const labelClass = "mb-1.5 block text-xs font-semibold text-slate-600";
 
 export default function PortalAuthShell() {
-  const [demoMode,setDemoMode]=useState(()=>new URLSearchParams(window.location.search).get("auth")!=="1");
+  const [demoMode,setDemoMode]=useState(()=>new URLSearchParams(window.location.search).get("demo")==="1");
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [code,setCode]=useState("");
