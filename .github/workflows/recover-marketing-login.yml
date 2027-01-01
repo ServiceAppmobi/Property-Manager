@@ -48,7 +48,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: marketing-login-popup-source
-          path: /tmp/marketing/
           name: original-marketing-site-complete
+          path: /tmp/marketing/
           retention-days: 3
