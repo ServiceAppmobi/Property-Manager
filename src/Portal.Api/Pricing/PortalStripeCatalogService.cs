@@ -278,8 +278,8 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
             if (id is null) continue;
 
             var rate = new PortalStripeChannelRate(amount, id);
-            if (family == "portal_manager_sms") sms = rate;
-            else whatsapp = rate;
+            if (family == "portal_manager_sms" && sms is null) sms = rate;
+            else if (family == "portal_manager_whatsapp" && whatsapp is null) whatsapp = rate;
         }
         return new PortalStripeChannelRates(sms, whatsapp);
     }
@@ -322,7 +322,10 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
                 ReadString(product, "name") ?? family, "month"));
         }
 
-        return bundles.OrderBy(x => x.Channel, StringComparer.Ordinal)
+        return bundles
+            .GroupBy(x => (x.Channel, x.PackageSize))
+            .Select(group => group.First())
+            .OrderBy(x => x.Channel, StringComparer.Ordinal)
             .ThenBy(x => x.PackageSize).ToArray();
     }
 
