@@ -1,3 +1,4 @@
+using Portal.Api.Pricing;
 using Microsoft.Xrm.Sdk;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -338,6 +339,7 @@ var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddHttpClient();
+builder.Services.AddSingleton<PortalPricingMarginPolicy>();
 builder.Services.AddHttpClient<PortalPricingCatalogProxyService>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["SERVICEAPP_PRICING_API_BASE_URL"] ?? "https://serviceapp.mobi");
