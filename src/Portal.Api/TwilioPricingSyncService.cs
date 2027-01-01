@@ -155,12 +155,12 @@ public sealed class TwilioPricingSyncService(
                     estimate.Parameters.AddWithValue("currency", payload.CurrencyCode);
                     estimate.Parameters.AddWithValue("cost", margin.MaximumOutboundCost);
                     estimate.Parameters.AddWithValue("minimum", margin.MinimumRetailPriceProviderCurrency);
-                    estimate.Parameters.AddWithValue("localCurrency", (object?)margin.LocalCurrencyCode ?? DBNull.Value);
-                    estimate.Parameters.AddWithValue("fxRate", (object?)margin.FxRate ?? DBNull.Value);
-                    estimate.Parameters.AddWithValue("fxDate", (object?)margin.FxRateDate ?? DBNull.Value);
-                    estimate.Parameters.AddWithValue("minimumLocal", (object?)margin.MinimumRetailPriceLocal ?? DBNull.Value);
-                    estimate.Parameters.AddWithValue("currentOverage", (object?)margin.CurrentOveragePriceLocal ?? DBNull.Value);
-                    estimate.Parameters.AddWithValue("grossMargin", (object?)margin.EstimatedGrossMargin ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("localCurrency", NpgsqlDbType.Text, (object?)margin.LocalCurrencyCode ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("fxRate", NpgsqlDbType.Numeric, (object?)margin.FxRate ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("fxDate", NpgsqlDbType.Date, (object?)margin.FxRateDate ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("minimumLocal", NpgsqlDbType.Numeric, (object?)margin.MinimumRetailPriceLocal ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("currentOverage", NpgsqlDbType.Numeric, (object?)margin.CurrentOveragePriceLocal ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("grossMargin", NpgsqlDbType.Numeric, (object?)margin.EstimatedGrossMargin ?? DBNull.Value);
                     estimate.Parameters.AddWithValue("bundles", NpgsqlDbType.Jsonb, margin.BundleEstimatesJson);
                     estimate.Parameters.AddWithValue("margin", PortalPricingMarginPolicy.MinimumGrossMargin);
                     estimate.Parameters.AddWithValue("status", margin.Status);
