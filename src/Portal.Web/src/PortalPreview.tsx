@@ -167,7 +167,7 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity,onSel
           </>:active==="communities"?<section className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div><h3 className="text-lg font-bold text-[#142d4d]">Wspólnoty przypisane do konta</h3><p className="mt-1 text-sm text-slate-500">Lista wspólnot i role są pobierane z centralnego systemu firmowego. Wszystkie operacje zarządcy wykonujesz w Portalu.</p></div>
+                <div><h3 className="text-lg font-bold text-[#142d4d]">Wspólnoty przypisane do konta ({session.memberships.length})</h3><p className="mt-1 text-sm text-slate-500">Lista wspólnot i role są pobierane z centralnego systemu firmowego. Wszystkie operacje zarządcy wykonujesz w Portalu.</p></div>
                 {session.role==="manager"&&<button onClick={onCreateCommunity} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1768c4] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#1258a8]"><Plus size={15}/> Dodaj wspólnotę</button>}
               </div>
               <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
