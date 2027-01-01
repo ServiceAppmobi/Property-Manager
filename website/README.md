@@ -17,7 +17,8 @@ The script:
 - detects the visitor's country using IP lookup when no saved preference exists;
 - allows manual country selection and persists it in localStorage;
 - reads the public catalog from https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=XX;
-- hides the old hard-coded BRL price fallbacks, then renders country-specific subscription prices, a local-currency calculator, SMS/WhatsApp overage prices and prepaid bundles;
+- hides the old hard-coded BRL price fallbacks, then renders country-specific subscription prices and a local-currency calculator;
+- displays SMS/WhatsApp overage prices and prepaid bundles only after the backend marks their cost model publishable; until then it displays a cost-validation notice;
 - shows an unavailable/error message instead of displaying the wrong country's prices.
 
 ## Architecture and safety
