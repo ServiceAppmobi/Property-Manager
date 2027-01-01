@@ -1,3 +1,4 @@
+using Portal.Api.Pricing;
 using Microsoft.Xrm.Sdk;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -366,7 +367,16 @@ var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
 var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
 
+
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<PortalPricingMarginPolicy>();
+builder.Services.AddSingleton<PortalPricingAuditService>();
+builder.Services.AddHttpClient<PortalStripeCatalogService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.stripe.com/");
+});
+builder.Services.AddHostedService<TwilioPricingSyncService>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -445,6 +455,53 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 });
+
+
+
+
+app.MapGet("/api/public/pricing/catalog", async (
+    HttpContext http,
+    PortalStripeCatalogService pricingCatalog,
+    PortalPricingAuditService pricingAudit,
+    string? countryCode,
+    CancellationToken ct) =>
+{
+    var selectedCountry = (countryCode ??
+        http.Request.Headers["CloudFront-Viewer-Country"].FirstOrDefault() ??
+        http.Request.Headers["CF-IPCountry"].FirstOrDefault())?.Trim().ToUpperInvariant();
+    if (selectedCountry is null || selectedCountry.Length != 2 ||
+        selectedCountry.Any(c => c is < 'A' or > 'Z'))
+        return Results.BadRequest(new { message = "A valid two-letter countryCode is required." });
+
+    try
+    {
+        var catalog = await pricingCatalog.GetWebsiteCatalogAsync(selectedCountry, ct);
+        var smsAudit = await pricingAudit.GetLatestSmsAuditAsync(selectedCountry, ct);
+        return Results.Ok(catalog with
+        {
+            SmsPricingPublishable = smsAudit?.IsPublishable == true,
+            SmsPricingStatus = smsAudit?.Status ?? "awaiting_cost_snapshot",
+            WhatsappPricingPublishable = false,
+            WhatsappPricingStatus = "meta_category_rates_required"
+        });
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { message = ex.Message });
+    }
+    catch (InvalidOperationException)
+    {
+        return Results.Problem("Portal billing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Problem("The live Stripe catalogue is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
+    }
+    catch (System.Text.Json.JsonException)
+    {
+        return Results.Problem("The live Stripe catalogue returned an invalid response.", statusCode: StatusCodes.Status502BadGateway);
+    }
+}).AllowAnonymous();
 
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 
@@ -531,6 +588,86 @@ api.MapPost("/onboarding/communities", async (
             "Nie udało się potwierdzić zakończenia rejestracji. Odśwież panel przed ponownym wysłaniem.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
+});
+
+api.MapGet("/pricing/margin-audit", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    PortalPricingAuditService pricingAudit,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+
+    var role = await crmMemberships.ResolveRoleAsync(
+        connection, transaction, GetCrmLogin(http) ?? string.Empty, tenantId, ct);
+    if (role != "manager") return Results.Forbid();
+
+    string countryCode;
+    await using (var countryQuery = new NpgsqlCommand(
+        "SELECT country_code FROM portal_tenants WHERE id = @tenant_id",
+        connection, transaction))
+    {
+        countryQuery.Parameters.AddWithValue("tenant_id", tenantId);
+        var value = await countryQuery.ExecuteScalarAsync(ct);
+        countryCode = value?.ToString()?.Trim() ?? "ZZ";
+    }
+    await transaction.CommitAsync(ct);
+
+    if (countryCode == "ZZ")
+        return Results.NotFound(new { message = "The community has no supported billing country." });
+
+    var audit = await pricingAudit.GetLatestSmsAuditAsync(countryCode, ct);
+    return audit is null
+        ? Results.NotFound(new { countryCode, message = "No Twilio SMS cost audit has been imported yet." })
+        : Results.Ok(audit);
+});
+
+api.MapGet("/pricing/catalog", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    PortalStripeCatalogService pricingCatalog,
+    PortalPricingAuditService pricingAudit,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+
+    var role = await crmMemberships.ResolveRoleAsync(
+        connection, transaction, GetCrmLogin(http) ?? string.Empty, tenantId, ct);
+    if (role is null) return Results.Forbid();
+
+    string countryCode;
+    await using (var countryQuery = new NpgsqlCommand(
+        "SELECT country_code FROM portal_tenants WHERE id = @tenant_id",
+        connection, transaction))
+    {
+        countryQuery.Parameters.AddWithValue("tenant_id", tenantId);
+        var value = await countryQuery.ExecuteScalarAsync(ct);
+        countryCode = value?.ToString()?.Trim() ?? "ZZ";
+    }
+    await transaction.CommitAsync(ct);
+
+    if (countryCode == "ZZ")
+        return Results.NotFound(new { countryCode, message = "The community has no supported billing country." });
+
+    var catalog = await pricingCatalog.GetWebsiteCatalogAsync(countryCode, ct);
+    var smsAudit = await pricingAudit.GetLatestSmsAuditAsync(countryCode, ct);
+    return Results.Ok(catalog with
+    {
+        SmsPricingPublishable = smsAudit?.IsPublishable == true,
+        SmsPricingStatus = smsAudit?.Status ?? "awaiting_cost_snapshot",
+        WhatsappPricingPublishable = false,
+        WhatsappPricingStatus = "meta_category_rates_required"
+    });
 });
 
 api.MapGet("/tenant-settings", async (

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
+import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type PortalPricingMarginAudit, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -39,6 +39,10 @@ export default function PortalGate() {
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const [communityTimeZone,setCommunityTimeZone]=useState("");
   const [timeZoneLoading,setTimeZoneLoading]=useState(false);
+  const [pricingCatalog,setPricingCatalog]=useState<PortalPricingCatalog|null>(null);
+  const [pricingLoading,setPricingLoading]=useState(false);
+  const [pricingError,setPricingError]=useState<string|null>(null);
+  const [pricingAudit,setPricingAudit]=useState<PortalPricingMarginAudit|null>(null);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
     const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+calendarOffset*7+index);
@@ -48,6 +52,15 @@ export default function PortalGate() {
     }).sort((a,b)=>new Date(a.startsAt).getTime()-new Date(b.startsAt).getTime());
     return {date,bookings:dayBookings};
   });
+
+  const pricingBundleAudits = (() => {
+    if (!pricingAudit) return [] as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    try {
+      return JSON.parse(pricingAudit.bundleEstimatesJson) as Array<{packageSize:number;currencyCode:string;currentPrice:number;minimumPriceAtOneSegmentPerMessage:number;status:string}>;
+    } catch {
+      return [];
+    }
+  })();
 
   async function refreshMemberships(){
     const next=await loadPortalIdentity();
@@ -201,7 +214,18 @@ export default function PortalGate() {
   async function createVote(){if(!selected||!identity||!voteTitle.trim())return;const options=voteOptions.map(x=>x.trim()).filter(Boolean);if(options.length<2){setModuleError("Wymagane są co najmniej dwie opcje.");return;}const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.createVote({title:voteTitle.trim(),description:voteDescription.trim(),options,endsAt:voteEndsAt?new Date(voteEndsAt).toISOString():null});setVoteTitle("");setVoteDescription("");setVoteOptions(["",""]);setVoteEndsAt("");await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Błąd głosowania.");}}
   async function castVote(voteId:string,optionId:string){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.castVote(voteId,optionId);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Nie udało się oddać głosu.");}}
 
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);}
+  async function loadPricingCatalog(membership:PortalMembership,currentIdentity:PortalIdentity){
+    setPricingLoading(true);setPricingError(null);setPricingCatalog(null);setPricingAudit(null);
+    const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
+    try{
+      setPricingCatalog(await client.getPricingCatalog());
+      try { setPricingAudit(await client.getPricingMarginAudit()); } catch { setPricingAudit(null); }
+    }
+    catch(err){setPricingError(err instanceof Error?err.message:"Nie udało się pobrać cennika dla kraju wspólnoty.");}
+    finally{setPricingLoading(false);}
+  }
+
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
     <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
@@ -221,7 +245,7 @@ export default function PortalGate() {
             <p className="mt-3 text-xs text-slate-500">Rejestracja musi zapisywać dane w Dynamics CRM. Aktualne API nie udostępnia jeszcze bezpiecznego endpointu tworzenia wspólnot, więc nie pokazujemy formularza, który nie mógłby zapisać danych.</p>
           </div>
         </section> :
-          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);loadPricingCatalog(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
         {selected && <section className="mt-5 border-t pt-5">
@@ -236,7 +260,86 @@ export default function PortalGate() {
             {selected.role!=="manager"&&<p className="text-xs text-slate-500 mt-1">Zmiana dostępna wyłącznie dla zarządcy.</p>}
             {timeZoneLoading&&<p className="text-xs text-slate-500 mt-1">Ładowanie ustawień…</p>}
           </section>
-          {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
+          <section className="mt-4 rounded-xl border border-blue-200 bg-white p-3">
+             <div className="flex flex-wrap items-start justify-between gap-2">
+               <div>
+                 <b className="text-sm text-slate-900">Cennik wspólnoty</b>
+                 <p className="mt-1 text-xs text-slate-500">Ceny z centralnego katalogu Stripe. Kraj rozliczeniowy jest pobierany z danych wspólnoty w Dynamics CRM, a nie z lokalizacji IP członka.</p>
+               </div>
+               {pricingCatalog&&<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{pricingCatalog.countryName} · {pricingCatalog.currency}</span>}
+             </div>
+             {pricingLoading&&<p className="mt-3 text-xs text-slate-500">Pobieranie lokalnego cennika…</p>}
+             {pricingError&&<p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{pricingError}</p>}
+             {pricingCatalog&&!pricingCatalog.pricingAvailable&&<p className="mt-3 text-xs text-slate-500">Nie ma jeszcze opublikowanych cen dla tego kraju.</p>}
+             {pricingCatalog&&pricingCatalog.subscriptionPricingAvailable&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Abonamenty</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                 {pricingCatalog.plans.map(plan=><div key={plan.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                   <p className="text-sm font-semibold capitalize text-slate-900">{plan.id}</p>
+                   <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.pricePerUnitBrl)} <span className="text-xs font-normal text-slate-500">/ lokal / miesiąc</span></p>
+                   {plan.minimumMonthlyBrl>0&&<p className="mt-1 text-xs text-slate-600">Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.minimumMonthlyBrl)} / miesiąc</p>}
+                 </div>)}
+               </div>
+             </div>}
+             {pricingCatalog&&(pricingCatalog.smsPricingPublishable||pricingCatalog.whatsappPricingPublishable)&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Opłaty za przekroczenie pakietu</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                 {pricingCatalog.channelRates.sms&&pricingCatalog.smsPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">SMS</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.sms.overageRateBrl)} / wiadomość</p></div>}
+                 {pricingCatalog.channelRates.whatsapp&&pricingCatalog.whatsappPricingPublishable&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">WhatsApp</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.whatsapp.overageRateBrl)} / wiadomość</p></div>}
+               </div>
+             </div>}
+             {pricingCatalog&&!pricingCatalog.smsPricingPublishable&&<p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny SMS są ukryte do czasu potwierdzenia marży, opłat operatorów i liczby segmentów. Szczegóły widzi zarządca w audycie kosztów.</p>}
+             {pricingCatalog&&!pricingCatalog.whatsappPricingPublishable&&<p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Ceny WhatsApp pozostają ukryte do czasu weryfikacji opłat Meta według kategorii wiadomości.</p>}
+             {pricingCatalog&&pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).length>0&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Pakiety wiadomości</p>
+               <div className="mt-2 divide-y divide-slate-100">
+                 {pricingCatalog.channelBundles.filter(bundle=>bundle.channel==="sms"?pricingCatalog.smsPricingPublishable:pricingCatalog.whatsappPricingPublishable).map(bundle=><div key={bundle.priceId} className="flex items-start justify-between gap-3 py-2 text-sm">
+                   <div><p className="font-medium capitalize text-slate-800">{bundle.channel} · {bundle.packageSize} / miesiąc</p><p className="text-xs text-slate-500">{bundle.productName}</p></div>
+                   <p className="shrink-0 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.priceAmount)}</p>
+                 </div>)}
+               </div>
+             </div>}
+           </section>
+           {pricingAudit&&<section className="mt-4 rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+             <div className="flex flex-wrap items-start justify-between gap-2">
+               <b className="text-sm text-slate-900">Kontrola marży SMS · widok zarządcy</b>
+               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pricingAudit.status.startsWith("under_")?"bg-red-100 text-red-800":"bg-amber-100 text-amber-900"}`}>{pricingAudit.status}</span>
+             </div>
+             <div className="mt-3 grid gap-2 sm:grid-cols-2">
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Maksymalny koszt Twilio / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.maximumOutboundCostPerSegment)}</p>
+               </div>
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena przy marży 50% / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegment)}</p>
+               </div>
+               {pricingAudit.minimumRetailPerSegmentLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena lokalna / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegmentLocal)}</p>
+               </div>}
+               {pricingAudit.currentOveragePriceLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Aktualna cena Stripe / wiadomość</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.currentOveragePriceLocal)}</p>
+                 {pricingAudit.estimatedGrossMargin!==null&&<p className="mt-1 text-xs text-slate-500">Szacowana marża przy 1 segmencie: {(pricingAudit.estimatedGrossMargin*100).toFixed(1)}%</p>}
+               </div>}
+             </div>
+             {pricingAudit.fxRateDate&&<p className="mt-2 text-xs text-slate-500">Kurs FX: {pricingAudit.fxRate} · data: {pricingAudit.fxRateDate}</p>}
+             {pricingBundleAudits.length>0&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Kontrola pakietów przy 100% wykorzystaniu (1 segment / wiadomość)</p>
+               <div className="mt-1 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-3">
+                 {pricingBundleAudits.map(bundle=><div key={bundle.packageSize} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                   <span className="font-medium">{bundle.packageSize} SMS / miesiąc</span>
+                   <span>Aktualnie: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.currentPrice)}</span>
+                   <span>Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.minimumPriceAtOneSegmentPerMessage)}</span>
+                   <span className={bundle.status.startsWith("under_")?"font-semibold text-red-700":"font-semibold text-amber-700"}>{bundle.status}</span>
+                 </div>)}
+               </div>
+             </div>}
+             <p className="mt-3 text-xs leading-5 text-slate-600">{pricingAudit.validationNote}</p>
+             <p className="mt-2 text-xs font-semibold text-amber-800">{pricingAudit.isPublishable?"Cennik może być publikowany.":"Automatyczna publikacja zablokowana do czasu weryfikacji kosztów operatorów i liczby segmentów."}</p>
+           </section>}
+           {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
             <b className="text-sm text-blue-900">Dane zarządzane w Dynamics CRM</b>

@@ -7,6 +7,73 @@ export interface TenantSettings {
   timeZone: string | null;
 }
 
+export interface PortalPricingPlan {
+  id: string;
+  pricePerUnitBrl: number;
+  minimumMonthlyBrl: number;
+  minimumPriceId: string | null;
+  unitPriceId: string;
+  taxBehavior: string;
+}
+
+export interface PortalPricingChannelRate {
+  overageRateBrl: number;
+  priceId: string;
+}
+
+export interface PortalPricingChannelRates {
+  sms: PortalPricingChannelRate | null;
+  whatsapp: PortalPricingChannelRate | null;
+}
+
+export interface PortalPricingChannelBundle {
+  channel: string;
+  packageSize: number;
+  priceAmount: number;
+  currencyCode: string;
+  priceId: string;
+  productName: string;
+  interval: string;
+}
+
+export interface PortalPricingCatalog {
+  countryCode: string;
+  countryName: string;
+  countryFlag: string;
+  currency: string;
+  pricingAvailable: boolean;
+  subscriptionPricingAvailable: boolean;
+  plans: PortalPricingPlan[];
+  channelRates: PortalPricingChannelRates;
+  channelBundles: PortalPricingChannelBundle[];
+  catalogVersion: string;
+  usdToLocalFxRate?: number | null;
+  fxRateDate?: string | null;
+  smsPricingPublishable?: boolean;
+  smsPricingStatus?: string;
+  whatsappPricingPublishable?: boolean;
+  whatsappPricingStatus?: string;
+}
+
+export interface PortalPricingMarginAudit {
+  countryCode: string;
+  providerCurrency: string;
+  maximumOutboundCostPerSegment: number;
+  minimumRetailPerSegment: number;
+  localCurrencyCode: string | null;
+  fxRate: number | null;
+  fxRateDate: string | null;
+  minimumRetailPerSegmentLocal: number | null;
+  currentOveragePriceLocal: number | null;
+  estimatedGrossMargin: number | null;
+  bundleEstimatesJson: string;
+  isPublishable: boolean;
+  targetGrossMargin: number;
+  status: string;
+  validationNote: string;
+  calculatedAt: string;
+}
+
 export interface PortalSession {
   accessToken: string;
   tenantId: string;
@@ -168,6 +235,14 @@ export class PortalApiClient {
 
   getTenantSettings(): Promise<TenantSettings> {
     return this.request("/api/v1/tenant-settings");
+  }
+
+  getPricingCatalog(): Promise<PortalPricingCatalog> {
+    return this.request("/api/v1/pricing/catalog");
+  }
+
+  getPricingMarginAudit(): Promise<PortalPricingMarginAudit> {
+    return this.request("/api/v1/pricing/margin-audit");
   }
 
   updateTenantTimeZone(timeZone: string): Promise<void> {

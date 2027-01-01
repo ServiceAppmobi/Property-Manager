@@ -45,6 +45,9 @@ jobs:
         run: dotnet restore src/Portal.Api/Portal.Api.csproj
       - name: Build
         run: dotnet build src/Portal.Api/Portal.Api.csproj --configuration Release --no-restore
+
+      - name: Test Portal pricing and margin rules
+        run: dotnet test tests/Portal.Api.Tests/Portal.Api.Tests.csproj --configuration Release
       - name: PostgreSQL RLS isolation tests
         env:
           PGPASSWORD: postgres
