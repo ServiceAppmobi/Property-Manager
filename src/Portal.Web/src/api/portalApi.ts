@@ -47,6 +47,12 @@ export interface PortalPricingCatalog {
   channelRates: PortalPricingChannelRates;
   channelBundles: PortalPricingChannelBundle[];
   catalogVersion: string;
+  usdToLocalFxRate?: number | null;
+  fxRateDate?: string | null;
+  smsPricingPublishable?: boolean;
+  smsPricingStatus?: string;
+  whatsappPricingPublishable?: boolean;
+  whatsappPricingStatus?: string;
 }
 
 export interface PortalPricingMarginAudit {
