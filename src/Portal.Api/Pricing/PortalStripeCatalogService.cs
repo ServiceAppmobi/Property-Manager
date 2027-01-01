@@ -353,13 +353,13 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
                 ? parsedDate
                 : null;
             var candidate = (
-                ReadString(metadata, "country_name") ?? ReadString(metadata, "country") ?? countryCode,
-                ReadString(metadata, "country_flag") ?? "",
-                ReadString(metadata, "currency")?.ToUpperInvariant() ?? "",
-                fxRate,
-                fxDate);
+                CountryName: ReadString(metadata, "country_name") ?? ReadString(metadata, "country") ?? countryCode,
+                CountryFlag: ReadString(metadata, "country_flag") ?? "",
+                CurrencyCode: ReadString(metadata, "currency")?.ToUpperInvariant() ?? "",
+                UsdToLocalFxRate: fxRate,
+                FxRateDate: fxDate);
 
-            if (candidate.fxRate.HasValue && candidate.fxDate.HasValue)
+            if (candidate.UsdToLocalFxRate.HasValue && candidate.FxRateDate.HasValue)
                 return candidate;
             if (fallback.CountryName == countryCode)
                 fallback = candidate;
