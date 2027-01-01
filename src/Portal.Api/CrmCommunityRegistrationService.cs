@@ -184,7 +184,7 @@ public sealed class CrmCommunityRegistrationService
         if (!service.IsReady)
         {
             service.Dispose();
-            throw new CommunityRegistrationException(503, "Dynamics CRM jest chwilowo niedostępny.");
+            throw new CommunityRegistrationException(503, "System rejestracji jest chwilowo niedostępny.");
         }
         return service;
     }
