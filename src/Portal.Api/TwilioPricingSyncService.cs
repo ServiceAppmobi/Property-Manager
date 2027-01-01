@@ -11,6 +11,7 @@ public sealed class TwilioPricingSyncService(
     NpgsqlDataSource dataSource,
     IConfiguration configuration,
     PortalPricingMarginPolicy marginPolicy,
+    PortalStripeCatalogService stripeCatalog,
     ILogger<TwilioPricingSyncService> logger) : BackgroundService
 {
     private static readonly string[] Countries =
@@ -57,6 +58,41 @@ public sealed class TwilioPricingSyncService(
             if (payloads.Count != Countries.Length || payloads.Any(x => x.Rates.Count == 0))
                 throw new InvalidDataException("Twilio pricing snapshot is incomplete; the last good snapshot remains active.");
 
+            // Compare Twilio's per-segment costs with the current Stripe local prices.
+            // If Stripe/FX data is unavailable, the raw Twilio snapshot is still retained
+            // and the margin estimate is explicitly marked as incomplete.
+            var marginEstimates = new Dictionary<string, MarginEstimate>(StringComparer.Ordinal);
+            var stripeCatalogAvailable = true;
+            foreach (var payload in payloads)
+            {
+                var maximumOutboundCost = payload.Rates
+                    .Where(x => x.Direction == "outbound")
+                    .Select(x => x.CurrentPrice)
+                    .DefaultIfEmpty(0m)
+                    .Max();
+                if (maximumOutboundCost <= 0)
+                    throw new InvalidDataException($"Twilio returned no positive outbound SMS cost for {payload.CountryCode}.");
+
+                var providerMinimum = marginPolicy.CalculateMinimumSellingPrice(
+                    maximumOutboundCost, PortalPricingMarginPolicy.MinimumGrossMargin, 4);
+                PortalStripeWebsiteCatalog? catalog = null;
+                if (stripeCatalogAvailable)
+                {
+                    try
+                    {
+                        catalog = await stripeCatalog.GetWebsiteCatalogAsync(payload.CountryCode, ct);
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException)
+                    {
+                        stripeCatalogAvailable = false;
+                        logger.LogWarning(ex, "Stripe catalogue unavailable during Twilio margin audit; storing provider-currency floor only.");
+                    }
+                }
+
+                marginEstimates[payload.CountryCode] = BuildMarginEstimate(
+                    payload, maximumOutboundCost, providerMinimum, catalog, marginPolicy, fetchedAt);
+            }
+
             await using var connection = await dataSource.OpenConnectionAsync(ct);
             await using var transaction = await connection.BeginTransactionAsync(ct);
 
@@ -101,33 +137,34 @@ public sealed class TwilioPricingSyncService(
                     await insert.ExecuteNonQueryAsync(ct);
                 }
 
-                var maximumOutboundCost = payload.Rates
-                    .Where(x => x.Direction == "outbound")
-                    .Select(x => x.CurrentPrice)
-                    .DefaultIfEmpty(0m)
-                    .Max();
-                if (maximumOutboundCost <= 0)
-                    throw new InvalidDataException($"Twilio returned no positive outbound SMS cost for {payload.CountryCode}.");
-
-                var minimumRetailPrice = marginPolicy.CalculateMinimumSellingPrice(
-                    maximumOutboundCost, PortalPricingMarginPolicy.MinimumGrossMargin, 4);
-
+                var margin = marginEstimates[payload.CountryCode];
                 await using (var estimate = new NpgsqlCommand("""
                     INSERT INTO portal_twilio_sms_margin_estimates
                       (snapshot_id,country_code,currency_code,maximum_outbound_cost_per_segment,
-                       minimum_retail_per_segment,target_gross_margin,status,validation_note,calculated_at)
-                    VALUES (@snapshot,@country,@currency,@cost,@minimum,@margin,@status,@note,@calculated)
+                       minimum_retail_per_segment,local_currency_code,fx_rate,fx_rate_date,
+                       minimum_retail_per_segment_local,current_overage_price_local,
+                       estimated_gross_margin,bundle_estimates,target_gross_margin,
+                       status,validation_note,calculated_at)
+                    VALUES (@snapshot,@country,@currency,@cost,@minimum,@localCurrency,@fxRate,@fxDate,
+                            @minimumLocal,@currentOverage,@grossMargin,@bundles,@margin,
+                            @status,@note,@calculated)
                     """, connection, transaction))
                 {
                     estimate.Parameters.AddWithValue("snapshot", snapshotId);
                     estimate.Parameters.AddWithValue("country", payload.CountryCode);
                     estimate.Parameters.AddWithValue("currency", payload.CurrencyCode);
-                    estimate.Parameters.AddWithValue("cost", maximumOutboundCost);
-                    estimate.Parameters.AddWithValue("minimum", minimumRetailPrice);
+                    estimate.Parameters.AddWithValue("cost", margin.MaximumOutboundCost);
+                    estimate.Parameters.AddWithValue("minimum", margin.MinimumRetailPriceProviderCurrency);
+                    estimate.Parameters.AddWithValue("localCurrency", (object?)margin.LocalCurrencyCode ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("fxRate", (object?)margin.FxRate ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("fxDate", (object?)margin.FxRateDate ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("minimumLocal", (object?)margin.MinimumRetailPriceLocal ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("currentOverage", (object?)margin.CurrentOveragePriceLocal ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("grossMargin", (object?)margin.EstimatedGrossMargin ?? DBNull.Value);
+                    estimate.Parameters.AddWithValue("bundles", NpgsqlDbType.Jsonb, margin.BundleEstimatesJson);
                     estimate.Parameters.AddWithValue("margin", PortalPricingMarginPolicy.MinimumGrossMargin);
-                    estimate.Parameters.AddWithValue("status", "requires_fx_segment_carrier_validation");
-                    estimate.Parameters.AddWithValue("note",
-                        "Floor uses the maximum Twilio current_price across carriers and assumes one SMS segment. Confirm carrier passthrough fees, segment multipliers and local-currency FX before publishing.");
+                    estimate.Parameters.AddWithValue("status", margin.Status);
+                    estimate.Parameters.AddWithValue("note", margin.ValidationNote);
                     estimate.Parameters.AddWithValue("calculated", fetchedAt);
                     await estimate.ExecuteNonQueryAsync(ct);
                 }
@@ -147,6 +184,106 @@ public sealed class TwilioPricingSyncService(
             logger.LogError(ex, "Twilio pricing sync failed. Previous complete snapshots were preserved.");
         }
     }
+
+    private static MarginEstimate BuildMarginEstimate(
+        CountryPayload payload,
+        decimal maximumOutboundCost,
+        decimal providerMinimum,
+        PortalStripeWebsiteCatalog? catalog,
+        PortalPricingMarginPolicy policy,
+        DateTimeOffset fetchedAt)
+    {
+        if (catalog is null)
+            return new MarginEstimate(maximumOutboundCost, providerMinimum, null, null, null,
+                null, null, "stripe_catalog_unavailable", "Twilio provider-currency floor calculated; Stripe catalogue was unavailable, so no local retail comparison was made.", "[]");
+
+        if (!catalog.PricingAvailable || string.IsNullOrWhiteSpace(catalog.Currency))
+            return new MarginEstimate(maximumOutboundCost, providerMinimum, catalog.Currency, null, catalog.FxRateDate,
+                null, null, "no_published_stripe_price", "No active Stripe local price exists for this country. No customer price was changed.", "[]");
+
+        decimal? fxRate = null;
+        string? status;
+        if (string.Equals(payload.CurrencyCode, catalog.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            fxRate = 1m;
+            status = null;
+        }
+        else if (string.Equals(payload.CurrencyCode, "USD", StringComparison.OrdinalIgnoreCase) &&
+                 catalog.UsdToLocalFxRate.HasValue && catalog.FxRateDate.HasValue)
+        {
+            var ageDays = DateOnly.FromDateTime(fetchedAt.UtcDateTime).DayNumber - catalog.FxRateDate.Value.DayNumber;
+            if (ageDays is >= 0 and <= 2)
+            {
+                fxRate = catalog.UsdToLocalFxRate.Value;
+                status = null;
+            }
+            else
+            {
+                status = "fx_stale";
+            }
+        }
+        else
+        {
+            status = "fx_required";
+        }
+
+        if (!fxRate.HasValue)
+            return new MarginEstimate(maximumOutboundCost, providerMinimum, catalog.Currency,
+                catalog.UsdToLocalFxRate, catalog.FxRateDate, null,
+                catalog.ChannelRates.Sms?.OverageRateBrl, status!,
+                "Local retail comparison is blocked because a current FX rate is unavailable. The provider-currency floor is retained; no Stripe price was changed.",
+                "[]");
+
+        var localCostPerSegment = maximumOutboundCost * fxRate.Value;
+        var minimumLocal = policy.CalculateMinimumSellingPrice(
+            localCostPerSegment, PortalPricingMarginPolicy.MinimumGrossMargin, 4);
+        var currentOverage = catalog.ChannelRates.Sms?.OverageRateBrl;
+        decimal? estimatedMargin = currentOverage is > 0
+            ? (currentOverage.Value - localCostPerSegment) / currentOverage.Value
+            : null;
+
+        var bundleEstimates = new List<object>();
+        foreach (var bundle in catalog.ChannelBundles.Where(x => x.Channel == "sms"))
+        {
+            var minimumBundle = policy.CalculateMinimumSellingPrice(
+                localCostPerSegment * bundle.PackageSize,
+                PortalPricingMarginPolicy.MinimumGrossMargin,
+                CurrencyDecimalPlaces(bundle.CurrencyCode));
+            bundleEstimates.Add(new
+            {
+                packageSize = bundle.PackageSize,
+                currencyCode = bundle.CurrencyCode,
+                currentPrice = bundle.PriceAmount,
+                minimumPriceAtOneSegmentPerMessage = minimumBundle,
+                status = bundle.PriceAmount < minimumBundle
+                    ? "under_minimum_margin_one_segment"
+                    : "meets_minimum_margin_one_segment"
+            });
+        }
+
+        if (currentOverage is null)
+            status = "missing_overage_price";
+        else
+            status = currentOverage.Value < minimumLocal
+                ? "under_minimum_margin_one_segment"
+                : "meets_minimum_margin_one_segment";
+
+        if (bundleEstimates.Count > 0 && bundleEstimates.Any(x =>
+                x.GetType().GetProperty("status")?.GetValue(x)?.ToString() == "under_minimum_margin_one_segment"))
+            status = "under_minimum_margin_one_segment";
+
+        var note = $"Cost uses the maximum Twilio current_price across outbound carriers ({payload.CurrencyCode}); FX {fxRate.Value} {payload.CurrencyCode}/{catalog.Currency} dated {catalog.FxRateDate?.ToString("yyyy-MM-dd") ?? "same currency"}. The comparison assumes one SMS segment per message. Carrier passthrough fees and multi-segment messages are not yet verified; this is an estimate and is not auto-published.";
+        return new MarginEstimate(maximumOutboundCost, providerMinimum, catalog.Currency,
+            catalog.UsdToLocalFxRate, catalog.FxRateDate, minimumLocal, currentOverage,
+            status, note, System.Text.Json.JsonSerializer.Serialize(bundleEstimates), estimatedMargin);
+    }
+
+    private static int CurrencyDecimalPlaces(string currencyCode) => currencyCode.ToUpperInvariant() switch
+    {
+        "BHD" or "JOD" or "KWD" or "OMR" or "TND" => 3,
+        "CLP" or "IDR" or "JPY" or "KRW" or "PYG" or "UGX" or "VND" => 0,
+        _ => 2
+    };
 
     private async Task<CountryPayload> FetchCountryAsync(
         string country, string accountSid, string authToken,
@@ -240,6 +377,19 @@ public sealed class TwilioPricingSyncService(
             _ => null
         };
     }
+
+    private sealed record MarginEstimate(
+        decimal MaximumOutboundCost,
+        decimal MinimumRetailPriceProviderCurrency,
+        string? LocalCurrencyCode,
+        decimal? FxRate,
+        DateOnly? FxRateDate,
+        decimal? MinimumRetailPriceLocal,
+        decimal? CurrentOveragePriceLocal,
+        string Status,
+        string ValidationNote,
+        string BundleEstimatesJson,
+        decimal? EstimatedGrossMargin = null);
 
     private sealed record CountryPayload(
         string CountryCode, string CountryName, string CurrencyCode,
