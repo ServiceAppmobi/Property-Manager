@@ -1,0 +1,66 @@
+name: Verify deployed Portal pricing endpoints
+on:
+  push:
+    branches: [portal-mvp-infra]
+    paths:
+      - ".github/workflows/portal-pricing-smoke-test.yml"
+permissions:
+  contents: read
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for Portal API readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent --show-error https://portal-api.serviceapp.mobi/health/ready -o /tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Portal API readiness endpoint did not become healthy."
+          exit 1
+      - name: Verify Brazil local catalogue and publication gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            "https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=BR" \
+            -o /tmp/pricing-br.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("/tmp/pricing-br.json", encoding="utf-8"))
+          assert data.get("countryCode") == "BR", data
+          assert data.get("pricingAvailable") is True, data
+          assert data.get("subscriptionPricingAvailable") is True, data
+          assert data.get("smsPricingPublishable") is False, data
+          assert data.get("whatsappPricingPublishable") is False, data
+          assert data.get("currency") == "BRL", data
+          print({
+              "country": data.get("countryCode"),
+              "currency": data.get("currency"),
+              "plans": len(data.get("plans", [])),
+              "smsPublishable": data.get("smsPricingPublishable"),
+              "whatsappPublishable": data.get("whatsappPricingPublishable")
+          })
+          PY
+      - name: Verify Spain does not fall back to another country's prices
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            "https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=ES" \
+            -o /tmp/pricing-es.json
+          python3 - <<'PY'
+          import json
+          data = json.load(open("/tmp/pricing-es.json", encoding="utf-8"))
+          assert data.get("countryCode") == "ES", data
+          assert data.get("pricingAvailable") is False, data
+          assert data.get("subscriptionPricingAvailable") is False, data
+          assert not data.get("plans"), data
+          assert data.get("currency") != "BRL", data
+          print({"country": data.get("countryCode"), "pricingAvailable": data.get("pricingAvailable")})
+          PY
