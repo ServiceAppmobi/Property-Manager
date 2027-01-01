@@ -2,14 +2,18 @@ name: Portal API CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, portal-mvp-infra]
     paths:
       - "src/Portal.Api/**"
+      - "src/Portal.Web/**"
+      - "infra/mvp/task-definition-api.json"
       - ".github/workflows/portal-api-ci.yml"
   push:
     branches: [portal-mvp-infra]
     paths:
       - "src/Portal.Api/**"
+      - "src/Portal.Web/**"
+      - "infra/mvp/task-definition-api.json"
       - ".github/workflows/portal-api-ci.yml"
 
 permissions:
@@ -41,6 +45,9 @@ jobs:
         run: dotnet restore src/Portal.Api/Portal.Api.csproj
       - name: Build
         run: dotnet build src/Portal.Api/Portal.Api.csproj --configuration Release --no-restore
+
+      - name: Test Portal pricing and margin rules
+        run: dotnet test tests/Portal.Api.Tests/Portal.Api.Tests.csproj --configuration Release
       - name: PostgreSQL RLS isolation tests
         env:
           PGPASSWORD: postgres
@@ -49,3 +56,13 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d portal_rls_test -v ON_ERROR_STOP=1 -f src/Portal.Api/tests/postgres-schema-integration.sql
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Portal Web dependencies
+        working-directory: src/Portal.Web
+        run: npm install --no-audit --no-fund --package-lock=false
+      - name: Build Portal Web
+        working-directory: src/Portal.Web
+        run: npm run build
