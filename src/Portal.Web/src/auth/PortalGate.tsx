@@ -217,12 +217,19 @@ export default function PortalGate() {
   async function loadPricingCatalog(membership:PortalMembership,currentIdentity:PortalIdentity){
     setPricingLoading(true);setPricingError(null);setPricingCatalog(null);setPricingAudit(null);
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    try{
+    try {
       setPricingCatalog(await client.getPricingCatalog());
-      try { setPricingAudit(await client.getPricingMarginAudit()); } catch { setPricingAudit(null); }
+    } catch (err) {
+      setPricingError(err instanceof Error ? err.message : "Nie udało się pobrać cennika dla kraju wspólnoty.");
     }
-    catch(err){setPricingError(err instanceof Error?err.message:"Nie udało się pobrać cennika dla kraju wspólnoty.");}
-    finally{setPricingLoading(false);}
+    // The manager cost audit remains useful even while the Stripe account key is being corrected.
+    try {
+      setPricingAudit(await client.getPricingMarginAudit());
+    } catch {
+      setPricingAudit(null);
+    } finally {
+      setPricingLoading(false);
+    }
   }
 
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
