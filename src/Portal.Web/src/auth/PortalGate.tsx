@@ -234,8 +234,17 @@ export default function PortalGate() {
 
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
 
-  return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-    <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
+  return <main className={`min-h-screen bg-[#F2F4F7] flex items-start justify-center gap-5 p-4 lg:p-6 ${identity&&selected?"":"items-center"}`}>
+    {identity&&selected&&<aside className="hidden lg:flex w-64 shrink-0 min-h-[calc(100vh-3rem)] flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sticky top-6">
+      <div className="flex items-center gap-3 px-2 py-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#0F2340] text-white font-extrabold">S</div><div><div className="text-sm font-extrabold tracking-tight text-[#0F2340]">ServiceApp</div><div className="text-[11px] font-semibold text-[#2A9DF4]">PORTAL ZARZĄDCY</div></div></div>
+      <div className="mt-5 rounded-xl bg-[#F2F8FE] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Aktywna wspólnota</p><p className="mt-1 text-sm font-bold text-[#0F2340]">{selected.tenantName}</p><p className="mt-1 text-xs text-slate-500">{selected.countryCode} · {selected.role}</p></div>
+      <nav aria-label="Nawigacja portalu" className="mt-5 flex-1 space-y-1">
+        <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Przestrzeń robocza</p>
+        {[["workspace","Przegląd"],["billing","Cennik i rozliczenia"],["cases","Zgłoszenia"],["announcements","Ogłoszenia"],["proposals","Propozycje mieszkańców"],["votes","Głosowania"],["calendar","Rezerwacje i kalendarz"]].map(([id,label],index)=><a key={id} href={`#${id}`} className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-[#EAF6FF] hover:text-[#146AB6]"><span className="grid h-6 w-6 place-items-center rounded-md bg-slate-100 text-[10px] font-bold text-slate-500">{index+1}</span>{label}</a>)}
+      </nav>
+      <div className="border-t border-slate-100 pt-3"><p className="px-2 text-[11px] text-slate-500">{identity.username}</p><button onClick={logout} className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-semibold text-slate-600 hover:bg-slate-50">Wyloguj</button></div>
+    </aside>}
+    <section className={`w-full ${identity&&selected?"max-w-none flex-1 min-w-0":"max-w-xl"} bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8`}>
       <div className="text-xs font-bold tracking-[.18em] text-blue-700 uppercase">Portal Zarządcy</div>
       <h1 className="text-2xl font-bold text-slate-900 mt-2">Bezpieczny dostęp do wspólnoty</h1>
       <p className="text-sm text-slate-600 mt-2">Logowanie jest oddzielone od aplikacji mobilnej ServiceApp. Uprawnienia i dostęp do wspólnot pobierane są z serwera.</p>
@@ -255,7 +264,7 @@ export default function PortalGate() {
           <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);loadPricingCatalog(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
-        {selected && <section className="mt-5 border-t pt-5">
+        {selected && <section id="workspace" className="mt-5 border-t pt-5">
           <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.tenantName}</h2><p className="text-xs text-slate-500 mt-1">Rola serwerowa: {selected.role} · {selected.countryCode}</p></div><button onClick={()=>loadModules(selected,identity)} disabled={loadingData} className="text-sm rounded-lg border px-3 py-2 disabled:opacity-50">{loadingData?"Ładowanie…":"Odśwież dane"}</button></div>
           <section className="mt-4 rounded-xl border p-3">
             <b className="text-sm">Strefa czasowa wspólnoty</b>
@@ -267,7 +276,7 @@ export default function PortalGate() {
             {selected.role!=="manager"&&<p className="text-xs text-slate-500 mt-1">Zmiana dostępna wyłącznie dla zarządcy.</p>}
             {timeZoneLoading&&<p className="text-xs text-slate-500 mt-1">Ładowanie ustawień…</p>}
           </section>
-          <section className="mt-4 rounded-xl border border-blue-200 bg-white p-3">
+          <section id="billing" className="mt-4 rounded-xl border border-blue-200 bg-white p-3">
              <div className="flex flex-wrap items-start justify-between gap-2">
                <div>
                  <b className="text-sm text-slate-900">Cennik wspólnoty</b>
@@ -354,19 +363,19 @@ export default function PortalGate() {
           </div>
           <section className="mt-4 rounded-xl border p-3">
 
-          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>
+          <section id="cases" className="mt-4 rounded-xl border p-3"><b className="text-sm">Zgłoszenia ({cases.length})</b>
             {cases.map(x=><div key={x.id} className="mt-2 border-b pb-2 text-xs"><b>{x.reference} · {x.title}</b><span className="ml-2 text-slate-500">{x.status}</span>{(selected.role==="manager"||selected.role==="board")&&<div className="mt-1 flex gap-3">{x.status==="open"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"in_progress")} className="text-blue-700 underline">W realizacji</button>}{["open","in_progress"].includes(x.status)&&<button type="button" onClick={()=>changeCaseStatus(x.id,"resolved")} className="text-blue-700 underline">Rozwiąż</button>}{x.status==="resolved"&&<button type="button" onClick={()=>changeCaseStatus(x.id,"closed")} className="text-blue-700 underline">Zamknij</button>}</div>}</div>)}
             {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createCase();}} className="mt-2 flex gap-2"><input value={caseTitle} onChange={e=>setCaseTitle(e.target.value)} maxLength={180} required className="input min-w-0 flex-1" placeholder="Temat zgłoszenia"/><button className="rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj</button></form>}
           </section>
-          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>
+          <section id="announcements" className="mt-4 rounded-xl border p-3"><b className="text-sm">Ogłoszenia ({announcements.length})</b>
             {announcements.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><p className="text-xs text-slate-600 whitespace-pre-wrap">{x.body}</p><p className="text-[11px] text-slate-400">{new Date(x.publishedAt).toLocaleString()}</p></article>)}
             {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createAnnouncement();}} className="mt-2 grid gap-2"><input value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł"/><textarea value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} maxLength={12000} required className="input" placeholder="Treść"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Opublikuj</button></form>}
           </section>
-          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Propozycje mieszkańców ({proposals.length})</b>
+          <section id="proposals" className="mt-4 rounded-xl border p-3"><b className="text-sm">Propozycje mieszkańców ({proposals.length})</b>
             {proposals.map(x=><article key={x.id} className="mt-2 border-b pb-2"><b className="text-sm">{x.title}</b><span className="ml-2 text-xs text-slate-500">{x.status}</span><p className="text-xs text-slate-600">{x.description}</p></article>)}
             {(selected.role==="manager"||selected.role==="board"||selected.role==="resident")&&<form onSubmit={e=>{e.preventDefault();createProposal();}} className="mt-2 grid gap-2"><input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} maxLength={180} required className="input" placeholder="Tytuł propozycji"/><textarea value={proposalDescription} onChange={e=>setProposalDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Dodaj propozycję</button></form>}
           </section>
-          <section className="mt-4 rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>
+          <section id="votes" className="mt-4 rounded-xl border p-3"><b className="text-sm">Głosowania ({votes.length})</b>
             {votes.map(v=><article key={v.id} className="mt-2 border-b pb-2"><b className="text-sm">{v.title}</b><span className="ml-2 text-xs text-slate-500">{v.status}</span><p className="text-xs text-slate-600">{v.description}</p>{v.options.map(o=><div key={o.id} className="mt-1 flex justify-between rounded bg-slate-50 p-2 text-xs"><span>{o.label} · {o.voteCount}</span>{v.status==="open"&&!v.hasVoted?<button type="button" onClick={()=>castVote(v.id,o.id)} className="text-blue-700 underline">Głosuj</button>:o.isMyOption?<span>Twój wybór</span>:null}</div>)}</article>)}
             {(selected.role==="manager"||selected.role==="board")&&<form onSubmit={e=>{e.preventDefault();createVote();}} className="mt-2 grid gap-2"><input value={voteTitle} onChange={e=>setVoteTitle(e.target.value)} maxLength={180} required className="input" placeholder="Temat głosowania"/><textarea value={voteDescription} onChange={e=>setVoteDescription(e.target.value)} maxLength={5000} className="input" placeholder="Opis"/>{voteOptions.map((o,i)=><input key={i} value={o} onChange={e=>setVoteOptions(a=>a.map((v,j)=>i===j?e.target.value:v))} maxLength={180} required className="input" placeholder={"Opcja "+(i+1)}/>)}{voteOptions.length<8&&<button type="button" onClick={()=>setVoteOptions(a=>[...a,""])} className="text-left text-xs text-blue-700 underline">Dodaj opcję</button>}{voteOptions.length>2&&<button type="button" onClick={()=>setVoteOptions(a=>a.slice(0,-1))} className="text-left text-xs underline">Usuń opcję</button>}<label className="text-xs">Termin końcowy (opcjonalnie)<input type="datetime-local" value={voteEndsAt} onChange={e=>setVoteEndsAt(e.target.value)} className="input mt-1"/></label><button className="justify-self-start rounded-lg bg-blue-700 px-3 py-2 text-sm text-white">Utwórz głosowanie</button></form>}
           </section>
@@ -396,7 +405,7 @@ export default function PortalGate() {
               </div>
             </form>}
           </section>
-          <section className="mt-4 rounded-xl border p-3">
+          <section id="calendar" className="mt-4 rounded-xl border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">Kalendarz rezerwacji — widok tygodniowy</b><div className="flex items-center gap-2"><button type="button" onClick={()=>setCalendarOffset(value=>value-1)} className="rounded border px-2 py-1 text-xs">Poprzedni</button><button type="button" onClick={()=>setCalendarOffset(0)} className="rounded border px-2 py-1 text-xs">Dzisiaj</button><button type="button" onClick={()=>setCalendarOffset(value=>value+1)} className="rounded border px-2 py-1 text-xs">Następny</button></div></div>
             <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {calendarDays.map(day=><div key={day.date.toISOString().slice(0,10)} className="min-h-24 rounded-lg border p-2">
