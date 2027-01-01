@@ -1,5 +1,5 @@
 import { Amplify } from "aws-amplify";
-import { confirmSignIn, fetchAuthSession, getCurrentUser, signIn, signOut } from "aws-amplify/auth";
+import { confirmSignIn, confirmSignUp, fetchAuthSession, getCurrentUser, signIn, signOut, signUp } from "aws-amplify/auth";
 
 const region = import.meta.env.VITE_AWS_REGION || "eu-west-2";
 const userPoolId = import.meta.env.VITE_COGNITO_USER_POOL_ID;
@@ -67,6 +67,12 @@ export function cognitoConfigurationError(): string | null {
   if (!import.meta.env.VITE_PORTAL_API_BASE_URL) return "Brak adresu API Portalu. Ustaw VITE_PORTAL_API_BASE_URL.";
   if (!userPoolId.startsWith(region + "_")) return "Identyfikator User Pool nie odpowiada skonfigurowanemu regionowi AWS.";
   return null;
+}
+export async function portalSignUp(email: string, password: string) {
+  return signUp({ username: email.trim().toLowerCase(), password, options: { userAttributes: { email: email.trim().toLowerCase() } } });
+}
+export async function portalConfirmSignUp(email: string, code: string) {
+  return confirmSignUp({ username: email.trim().toLowerCase(), confirmationCode: code.trim() });
 }
 export async function portalSignIn(email: string, password: string) {
   return Promise.race([
