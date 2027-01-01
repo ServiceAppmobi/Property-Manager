@@ -23,7 +23,7 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     using var service = new ServiceClient(crmConnection);
     if (!service.IsReady)
         throw new InvalidOperationException("Dynamics CRM connection failed: " + service.LastError);
-    var selected = new[] { "account", "contact", "new_lokal", "new_zarzadca", "pricelevel" };
+    var selected = new[] { "account", "contact", "new_lokal", "new_zarzadca", "pricelevel", "new_panstwo" };
     var report = new Dictionary<string, object>();
     foreach (var logicalName in selected)
     {
@@ -91,6 +91,107 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
         primaryContactPresent = entity.GetAttributeValue<EntityReference>("primarycontactid") is not null
     }).ToArray();
     report["existingCommunityDefaults"] = examples;
+
+    var managerQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("new_zarzadca")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet(
+            "new_name", "emailaddress", "new_imie", "new_nazwisko", "new_telefonkomorkowy",
+            "new_adres", "new_miasto", "new_wojewodztwo", "new_kodpocztowy",
+            "new_okresprobnykonta", "new_statususlugi", "new_rozpoczecieserwisu",
+            "new_zakonczenieserwisu"),
+        TopCount = 20
+    };
+    var managerRecords = service.RetrieveMultiple(managerQuery).Entities;
+    report["existingManagerDefaults"] = new
+    {
+        count = managerRecords.Count,
+        samples = managerRecords.Select(entity => new
+        {
+            id = entity.Id,
+            hasName = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("new_name")),
+            hasEmail = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("emailaddress")),
+            hasMobile = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("new_telefonkomorkowy")),
+            hasAddress = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("new_adres")),
+            hasCity = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("new_miasto")),
+            trialPeriod = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_okresprobnykonta")?.Value,
+            serviceStatus = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_statususlugi")?.Value,
+            serviceStartPresent = entity.GetAttributeValue<DateTime?>("new_rozpoczecieserwisu") is not null,
+            serviceEndPresent = entity.GetAttributeValue<DateTime?>("new_zakonczenieserwisu") is not null
+        }).ToArray()
+    };
+
+    var countryQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("new_panstwo")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet(
+            "new_name", "new_kodpanstwa", "new_cennik", "new_prefix"),
+        TopCount = 100
+    };
+    report["countryPriceLists"] = service.RetrieveMultiple(countryQuery).Entities
+        .Select(entity => new
+        {
+            country = entity.GetAttributeValue<string>("new_name"),
+            countryCode = entity.GetAttributeValue<string>("new_kodpanstwa"),
+            priceList = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("new_cennik")?.Name,
+            dialingPrefix = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("new_prefix")?.Name
+        }).ToArray();
+
+    var priceListQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("pricelevel")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet("name", "statecode", "transactioncurrencyid"),
+        TopCount = 100,
+        Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
+        {
+            Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
+                "statecode", Microsoft.Xrm.Sdk.Query.ConditionOperator.Equal, 0) }
+        }
+    };
+    report["activePriceLists"] = service.RetrieveMultiple(priceListQuery).Entities
+        .Select(entity => new
+        {
+            name = entity.GetAttributeValue<string>("name"),
+            currency = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("transactioncurrencyid")?.Name
+        }).ToArray();
+
+    var whoAmI = (Microsoft.Crm.Sdk.Messages.WhoAmIResponse)service.Execute(
+        new Microsoft.Crm.Sdk.Messages.WhoAmIRequest());
+    var crmUser = service.Retrieve("systemuser", whoAmI.UserId,
+        new Microsoft.Xrm.Sdk.Query.ColumnSet("businessunitid"));
+    var businessUnit = crmUser.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("businessunitid");
+    var userPrivileges = (Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesResponse)service.Execute(
+        new Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesRequest { UserId = whoAmI.UserId });
+    var privilegeIds = userPrivileges.RolePrivileges.Select(p => p.PrivilegeId).ToArray();
+    var privilegeQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("privilege")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet("name", "privilegeid"),
+        Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
+        {
+            Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
+                "privilegeid", Microsoft.Xrm.Sdk.Query.ConditionOperator.In,
+                privilegeIds.Cast<object>().ToArray()) }
+        }
+    };
+    var relevantPrivileges = service.RetrieveMultiple(privilegeQuery).Entities
+        .Where(entity =>
+        {
+            var name = entity.GetAttributeValue<string>("name") ?? string.Empty;
+            return name.Contains("CreateAccount", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("UpdateAccount", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("CreateContact", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("UpdateContact", StringComparison.OrdinalIgnoreCase) ||
+                   name.Contains("CreateNew_zarzadca", StringComparison.OrdinalIgnoreCase);
+        })
+        .Select(entity => new
+        {
+            name = entity.GetAttributeValue<string>("name"),
+            depth = userPrivileges.RolePrivileges
+                .First(p => p.PrivilegeId == entity.Id).Depth.ToString()
+        }).ToArray();
+    report["crmProvisioningContext"] = new
+    {
+        businessUnit = businessUnit?.Name,
+        createAndUpdatePrivileges = relevantPrivileges
+    };
+
     Console.WriteLine("DYNAMICS_CRM_METADATA " + System.Text.Json.JsonSerializer.Serialize(report));
     return;
 }
