@@ -6,6 +6,11 @@ import {
   loadPortalIdentity,
   portalConfirmSignIn,
   portalSignIn,
+  portalSignUp,
+  portalConfirmSignUp,
+  portalResendSignUpCode,
+  portalStartPasswordReset,
+  portalCompletePasswordReset,
   portalSignOut,
   type PortalIdentity,
   type PortalMembership,
@@ -45,6 +50,7 @@ export default function PortalAuthShell() {
   const [newPassword,setNewPassword]=useState("");
   const [confirmPassword,setConfirmPassword]=useState("");
   const [challenge,setChallenge]=useState(false);
+  const [authMode,setAuthMode]=useState<"login"|"signup"|"confirmSignup"|"forgot"|"confirmReset">("login");
   const [passwordChallenge,setPasswordChallenge]=useState(false);
   const [identity,setIdentity]=useState<PortalIdentity|null>(null);
   const [selected,setSelected]=useState<PortalMembership|null>(null);
@@ -85,9 +91,62 @@ export default function PortalAuthShell() {
       const result=await portalSignIn(email,password);
       if(result.isSignedIn) await refreshIdentity();
       else if(["CONFIRM_SIGN_IN_WITH_SMS_CODE","CONFIRM_SIGN_IN_WITH_EMAIL_CODE","CONFIRM_SIGN_IN_WITH_TOTP_CODE"].includes(result.nextStep.signInStep)) setChallenge(true);
+      else if(result.nextStep.signInStep==="CONFIRM_SIGN_UP") setAuthMode("confirmSignup");
       else if(result.nextStep.signInStep==="CONFIRM_SIGN_IN_WITH_NEW_PASSWORD_REQUIRED") setPasswordChallenge(true);
       else setError("Konto wymaga dodatkowego kroku weryfikacji, którego ten ekran nie obsługuje.");
     } catch(err) {setError(err instanceof Error?err.message:"Nie udało się zalogować.");}
+    finally {setBusy(false);}
+  }
+
+  async function submitSignUp(e:React.FormEvent) {
+    e.preventDefault();
+    if(password.length<12){setError("Hasło musi mieć co najmniej 12 znaków.");return;}
+    setBusy(true);setError(null);
+    try {
+      const result=await portalSignUp(email,password);
+      if(result.nextStep.signUpStep==="CONFIRM_SIGN_UP") setAuthMode("confirmSignup");
+      else setError("Rejestracja została rozpoczęta. Sprawdź pocztę i zaloguj się.");
+    } catch(err) {setError(err instanceof Error?err.message:"Nie udało się utworzyć konta.");}
+    finally {setBusy(false);}
+  }
+
+  async function submitSignUpCode(e:React.FormEvent) {
+    e.preventDefault();setBusy(true);setError(null);
+    try {
+      await portalConfirmSignUp(email,code);
+      setCode("");setPassword("");setAuthMode("login");
+      setError("Adres e-mail potwierdzony. Możesz się teraz zalogować.");
+    } catch(err) {setError(err instanceof Error?err.message:"Nie udało się potwierdzić adresu e-mail.");}
+    finally {setBusy(false);}
+  }
+
+  async function resendSignUpCode() {
+    setBusy(true);setError(null);
+    try { await portalResendSignUpCode(email); setError("Wysłaliśmy nowy kod na podany adres e-mail."); }
+    catch(err) {setError(err instanceof Error?err.message:"Nie udało się wysłać nowego kodu.");}
+    finally {setBusy(false);}
+  }
+
+  async function submitPasswordReset(e:React.FormEvent) {
+    e.preventDefault();setBusy(true);setError(null);
+    try {
+      const result=await portalStartPasswordReset(email);
+      if(result.nextStep.resetPasswordStep==="CONFIRM_RESET_PASSWORD_WITH_CODE") setAuthMode("confirmReset");
+      else setError("Sprawdź instrukcje wysłane na adres e-mail.");
+    } catch(err) {setError(err instanceof Error?err.message:"Nie udało się rozpocząć odzyskiwania hasła.");}
+    finally {setBusy(false);}
+  }
+
+  async function submitPasswordResetCode(e:React.FormEvent) {
+    e.preventDefault();
+    if(newPassword!==confirmPassword){setError("Nowe hasła nie są identyczne.");return;}
+    if(newPassword.length<12){setError("Nowe hasło musi mieć co najmniej 12 znaków.");return;}
+    setBusy(true);setError(null);
+    try {
+      await portalCompletePasswordReset(email,code,newPassword);
+      setCode("");setPassword("");setNewPassword("");setConfirmPassword("");setAuthMode("login");
+      setError("Hasło zostało zmienione. Zaloguj się nowym hasłem.");
+    } catch(err) {setError(err instanceof Error?err.message:"Nie udało się zmienić hasła.");}
     finally {setBusy(false);}
   }
 
@@ -234,7 +293,11 @@ export default function PortalAuthShell() {
         identity?<div><h1 className="text-xl font-bold text-[#142d4d]">Wybierz wspólnotę</h1><p className="mt-2 text-sm text-slate-500">Wybierz kontekst, w którym chcesz pracować.</p><div className="mt-5 space-y-2">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>setSelected(m)} className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-left hover:border-blue-400 hover:bg-blue-50"><span><span className="block text-sm font-semibold text-[#142d4d]">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span></span><span className="text-xs font-semibold text-blue-700">Otwórz</span></button>)}</div><button onClick={()=>void signOut()} className="mt-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">Wyloguj</button></div>:
         passwordChallenge?<><h1 className="text-xl font-bold text-[#142d4d]">Ustaw nowe hasło</h1><p className="mt-2 text-sm text-slate-500">Ustaw hasło dla zaproszonego konta.</p><form onSubmit={submitNewPassword} className="mt-5 space-y-3"><input type="password" autoComplete="new-password" required minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Nowe hasło" className={fieldClass}/><input type="password" autoComplete="new-password" required minLength={12} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Powtórz nowe hasło" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy?"Zapisywanie…":"Zapisz hasło"}</button></form></>:
         challenge?<><h1 className="text-xl font-bold text-[#142d4d]">Potwierdź logowanie</h1><p className="mt-2 text-sm text-slate-500">Wpisz kod weryfikacyjny wysłany do Twojego konta.</p><form onSubmit={submitCode} className="mt-5 space-y-3"><input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e=>setCode(e.target.value)} placeholder="Kod weryfikacyjny" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy?"Weryfikacja…":"Potwierdź"}</button></form></>:
-        <><h1 className="text-xl font-bold text-[#142d4d]">Zaloguj się do Portalu</h1><p className="mt-2 text-sm text-slate-500">Użyj konta przypisanego przez administratora Portalu.</p><form onSubmit={submitSignIn} className="mt-5 space-y-3"><input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Adres email" className={fieldClass}/><input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Hasło" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50">{busy?"Logowanie…":"Zaloguj się"}</button></form></>}
+        {authMode==="confirmSignup"?<><h1 className="text-xl font-bold text-[#142d4d]">Potwierdź adres e-mail</h1><p className="mt-2 text-sm text-slate-500">Wpisz kod wysłany na {email}.</p><form onSubmit={submitSignUpCode} className="mt-5 space-y-3"><input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e=>setCode(e.target.value)} placeholder="Kod e-mail" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white">{busy?"Potwierdzanie…":"Potwierdź e-mail"}</button></form><button type="button" onClick={()=>void resendSignUpCode()} disabled={busy} className="mt-3 text-sm font-semibold text-blue-700">Wyślij kod ponownie</button><button type="button" onClick={()=>{setAuthMode("login");setCode("");setError(null);}} className="ml-4 text-sm text-slate-500">Wróć do logowania</button></>:
+        authMode==="forgot"?<><h1 className="text-xl font-bold text-[#142d4d]">Odzyskaj hasło</h1><p className="mt-2 text-sm text-slate-500">Wyślemy kod resetowania na Twój adres e-mail.</p><form onSubmit={submitPasswordReset} className="mt-5 space-y-3"><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Adres e-mail" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white">{busy?"Wysyłanie…":"Wyślij kod"}</button></form><button type="button" onClick={()=>setAuthMode("login")} className="mt-3 text-sm text-blue-700">Wróć do logowania</button></>:
+        authMode==="confirmReset"?<><h1 className="text-xl font-bold text-[#142d4d]">Ustaw nowe hasło</h1><p className="mt-2 text-sm text-slate-500">Wpisz kod otrzymany na {email} i nowe hasło.</p><form onSubmit={submitPasswordResetCode} className="mt-5 space-y-3"><input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={e=>setCode(e.target.value)} placeholder="Kod resetowania" className={fieldClass}/><input type="password" autoComplete="new-password" required minLength={12} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Nowe hasło" className={fieldClass}/><input type="password" autoComplete="new-password" required minLength={12} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Powtórz nowe hasło" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white">{busy?"Zapisywanie…":"Zmień hasło"}</button></form></>:
+        authMode==="signup"?<><h1 className="text-xl font-bold text-[#142d4d]">Utwórz konto Portalu</h1><p className="mt-2 text-sm text-slate-500">Użyj adresu e-mail. Potwierdzenie będzie wysłane na tę skrzynkę.</p><form onSubmit={submitSignUp} className="mt-5 space-y-3"><input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Adres e-mail" className={fieldClass}/><input type="password" autoComplete="new-password" required minLength={12} value={password} onChange={e=>setPassword(e.target.value)} placeholder="Hasło (min. 12 znaków)" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white">{busy?"Tworzenie konta…":"Zarejestruj się"}</button></form><button type="button" onClick={()=>setAuthMode("login")} className="mt-3 text-sm text-blue-700">Mam już konto — zaloguj się</button></>:
+        <><h1 className="text-xl font-bold text-[#142d4d]">Zaloguj się do Portalu</h1><p className="mt-2 text-sm text-slate-500">Zaloguj się adresem e-mail.</p><form onSubmit={submitSignIn} className="mt-5 space-y-3"><input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Adres email" className={fieldClass}/><input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Hasło" className={fieldClass}/><button disabled={busy} className="w-full rounded-xl bg-[#1768c4] px-4 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50">{busy?"Logowanie…":"Zaloguj się"}</button></form><div className="mt-3 flex flex-wrap justify-between gap-3 text-sm"><button type="button" onClick={()=>setAuthMode("forgot")} className="text-blue-700">Nie pamiętam hasła</button><button type="button" onClick={()=>setAuthMode("signup")} className="font-semibold text-blue-700">Utwórz konto</button></div></>}
       {registrationComplete&&<div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-800">Wspólnota „{registrationComplete}” została zarejestrowana. Ładuję przypisany panel…</div>}
       {error&&!onboarding&&<div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-700">{error}</div>}
       <div className="mt-7 border-t border-slate-100 pt-4 text-[10px] text-slate-400">ServiceApp · Premium Blue · Bezpieczny dostęp do wspólnot</div>
