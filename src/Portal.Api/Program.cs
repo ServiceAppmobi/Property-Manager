@@ -1,3 +1,4 @@
+using Microsoft.Xrm.Sdk;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.PowerPlatform.Dataverse.Client;
