@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type CountryPriceCatalog, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
+import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -39,7 +39,7 @@ export default function PortalGate() {
   const [commonAreaRequireApproval,setCommonAreaRequireApproval]=useState(true);
   const [communityTimeZone,setCommunityTimeZone]=useState("");
   const [timeZoneLoading,setTimeZoneLoading]=useState(false);
-  const [pricingCatalog,setPricingCatalog]=useState<CountryPriceCatalog|null>(null);
+  const [pricingCatalog,setPricingCatalog]=useState<PortalPricingCatalog|null>(null);
   const [pricingLoading,setPricingLoading]=useState(false);
   const [pricingError,setPricingError]=useState<string|null>(null);
   const configError=cognitoConfigurationError();
@@ -251,22 +251,38 @@ export default function PortalGate() {
              <div className="flex flex-wrap items-start justify-between gap-2">
                <div>
                  <b className="text-sm text-slate-900">Cennik wspólnoty</b>
-                 <p className="mt-1 text-xs text-slate-500">Ceny pobierane z listy przypisanej do kraju wspólnoty w Dynamics CRM. Kraj konta ma pierwszeństwo przed lokalizacją IP.</p>
+                 <p className="mt-1 text-xs text-slate-500">Ceny z centralnego katalogu Stripe. Kraj rozliczeniowy jest pobierany z danych wspólnoty w Dynamics CRM, a nie z lokalizacji IP członka.</p>
                </div>
-               {pricingCatalog&&<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{pricingCatalog.countryName} · {pricingCatalog.currencyCode}</span>}
+               {pricingCatalog&&<span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">{pricingCatalog.countryName} · {pricingCatalog.currency}</span>}
              </div>
              {pricingLoading&&<p className="mt-3 text-xs text-slate-500">Pobieranie lokalnego cennika…</p>}
              {pricingError&&<p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{pricingError}</p>}
-             {pricingCatalog&&<div className="mt-3">
-               <p className="text-xs text-slate-500">Lista: {pricingCatalog.priceListName}</p>
-               {pricingCatalog.items.length===0
-                 ? <p className="mt-2 text-xs text-slate-500">Ta lista nie zawiera jeszcze aktywnych pozycji cenowych.</p>
-                 : <div className="mt-2 max-h-72 overflow-y-auto divide-y divide-slate-100">
-                     {pricingCatalog.items.map(item=><div key={item.productId} className="flex items-start justify-between gap-3 py-2 text-sm">
-                       <div className="min-w-0"><p className="font-medium text-slate-800">{item.productName}</p>{item.unitName&&<p className="text-xs text-slate-500">{item.unitName}</p>}</div>
-                       <p className="shrink-0 font-semibold tabular-nums text-slate-900">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currencyCode,minimumFractionDigits:pricingCatalog.currencyPrecision,maximumFractionDigits:pricingCatalog.currencyPrecision}).format(item.amount)}</p>
-                     </div>)}
-                   </div>}
+             {pricingCatalog&&!pricingCatalog.pricingAvailable&&<p className="mt-3 text-xs text-slate-500">Nie ma jeszcze opublikowanych cen dla tego kraju.</p>}
+             {pricingCatalog&&pricingCatalog.subscriptionPricingAvailable&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Abonamenty</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                 {pricingCatalog.plans.map(plan=><div key={plan.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                   <p className="text-sm font-semibold capitalize text-slate-900">{plan.id}</p>
+                   <p className="mt-2 text-sm font-semibold tabular-nums text-slate-900">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.pricePerUnitBrl)} <span className="text-xs font-normal text-slate-500">/ lokal / miesiąc</span></p>
+                   {plan.minimumMonthlyBrl>0&&<p className="mt-1 text-xs text-slate-600">Minimum: {new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency}).format(plan.minimumMonthlyBrl)} / miesiąc</p>}
+                 </div>)}
+               </div>
+             </div>}
+             {(pricingCatalog?.channelRates?.sms||pricingCatalog?.channelRates?.whatsapp)&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Opłaty za przekroczenie pakietu</p>
+               <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                 {pricingCatalog.channelRates.sms&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">SMS</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.sms.overageRateBrl)} / wiadomość</p></div>}
+                 {pricingCatalog.channelRates.whatsapp&&<div className="rounded-lg border border-slate-200 p-3 text-sm"><span className="font-medium">WhatsApp</span><p className="mt-1 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingCatalog.currency,maximumFractionDigits:4}).format(pricingCatalog.channelRates.whatsapp.overageRateBrl)} / wiadomość</p></div>}
+               </div>
+             </div>}
+             {pricingCatalog&&pricingCatalog.channelBundles.length>0&&<div className="mt-4">
+               <p className="text-xs font-semibold text-slate-700">Pakiety wiadomości</p>
+               <div className="mt-2 divide-y divide-slate-100">
+                 {pricingCatalog.channelBundles.map(bundle=><div key={bundle.priceId} className="flex items-start justify-between gap-3 py-2 text-sm">
+                   <div><p className="font-medium capitalize text-slate-800">{bundle.channel} · {bundle.packageSize} / miesiąc</p><p className="text-xs text-slate-500">{bundle.productName}</p></div>
+                   <p className="shrink-0 font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:bundle.currencyCode}).format(bundle.priceAmount)}</p>
+                 </div>)}
+               </div>
              </div>}
            </section>
            {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
