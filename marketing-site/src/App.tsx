@@ -1346,7 +1346,7 @@ export default function App() {
   async function finishCognitoLogin() {
     const session = await fetchAuthSession();
     if (!session.tokens?.accessToken || !session.tokens?.idToken) throw new Error("Cognito nie zwróciło poprawnej sesji logowania.");
-    window.location.assign("/portal/");
+    window.location.assign("/portal/?auth=1");
   }
   function handleDemo() { openModernization(); }
   async function handleLogin(e: React.FormEvent) {
