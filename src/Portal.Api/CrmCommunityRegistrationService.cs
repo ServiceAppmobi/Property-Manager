@@ -71,7 +71,7 @@ public sealed class CrmCommunityRegistrationService
         var contacts = FindByEmail(service, "contact", "emailaddress1", loginEmail,
             new ColumnSet("contactid", "emailaddress1", "statuscode", "firstname", "lastname", "mobilephone"));
         if (contacts.Count > 1)
-            throw new CommunityRegistrationException(409, "W Dynamics CRM istnieje więcej niż jeden kontakt z tym adresem e-mail. Wymagana jest weryfikacja przez obsługę.");
+            throw new CommunityRegistrationException(409, "W systemie istnieje więcej niż jeden profil powiązany z tym adresem e-mail. Wymagana jest weryfikacja przez obsługę.");
         var contact = contacts.SingleOrDefault();
         if (contact is not null && contact.GetAttributeValue<OptionSetValue>("statuscode")?.Value != 1)
             throw new CommunityRegistrationException(409, "Kontakt powiązany z tym adresem e-mail jest nieaktywny.");
@@ -81,7 +81,7 @@ public sealed class CrmCommunityRegistrationService
                 "new_statususlugi", "new_rozpoczecieserwisu", "new_zakonczenieserwisu",
                 "new_datarozpoczeciauslugi", "new_datawygasnieciauslugi", "new_wykupionausluga"));
         if (managers.Count > 1)
-            throw new CommunityRegistrationException(409, "W Dynamics CRM istnieje więcej niż jeden profil zarządcy z tym adresem e-mail. Wymagana jest weryfikacja przez obsługę.");
+            throw new CommunityRegistrationException(409, "W systemie istnieje więcej niż jeden profil zarządcy z tym adresem e-mail. Wymagana jest weryfikacja przez obsługę.");
 
         var manager = managers.SingleOrDefault();
 
@@ -323,7 +323,7 @@ public sealed class CrmCommunityRegistrationService
             "pro" or "professional" or "profesjonalny" or "profesional" => PlanProfessional,
             "enterprise" or "business" or "biznesowy" => PlanEnterprise,
             _ => throw new CommunityRegistrationException(409,
-                "Nie można ustalić aktywnego planu zarządcy na podstawie danych CRM.")
+                "Nie można ustalić aktywnego planu zarządcy na podstawie danych konta.")
         };
 
     private static string PlanName(int value) => value switch
