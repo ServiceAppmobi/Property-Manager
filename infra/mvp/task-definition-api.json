@@ -42,7 +42,7 @@
         },
         {
           "name": "PORTAL_WEB_ORIGIN",
-          "value": "https://serviceapp.mobi"
+          "value": "https://serviceapp.mobi,https://www.serviceapp.mobi"
         }
       ],
       "secrets": [
