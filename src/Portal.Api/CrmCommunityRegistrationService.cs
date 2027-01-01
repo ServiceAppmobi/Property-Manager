@@ -19,6 +19,10 @@ public sealed class CrmCommunityRegistrationService
     private const int PlanBasic = 100000001;       // Basic -> Podstawowy
     private const int PlanProfessional = 100000002; // Pro -> Profesjonalny
     private const int PlanEnterprise = 100000003;   // Enterprise -> Biznesowy
+    private static readonly HashSet<string> SupportedCountryCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "BR", "ES", "MX", "AR", "CL", "PH", "VN", "ID", "IE", "PT", "PL", "GB", "US"
+    };
 
     private readonly string _connectionString;
 
@@ -38,6 +42,7 @@ public sealed class CrmCommunityRegistrationService
             .Select(ToCountryOption)
             .Where(x => x is not null)
             .Select(x => x!)
+            .Where(x => SupportedCountryCodes.Contains(x.CountryCode))
             .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
