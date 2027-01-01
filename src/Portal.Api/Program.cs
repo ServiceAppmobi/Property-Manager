@@ -305,13 +305,44 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     </fetch>");
     var assignedRoles = service.RetrieveMultiple(roleFetch).Entities
         .Select(entity => entity.GetAttributeValue<string>("name")).ToArray();
+    var teamFetch = new Microsoft.Xrm.Sdk.Query.FetchExpression($@"<fetch>
+      <entity name='team'>
+        <attribute name='name' />
+        <attribute name='teamid' />
+        <link-entity name='teammembership' from='teamid' to='teamid' intersect='true'>
+          <filter>
+            <condition attribute='systemuserid' operator='eq' value='{whoAmI.UserId}' />
+          </filter>
+        </link-entity>
+      </entity>
+    </fetch>");
+    var assignedTeams = service.RetrieveMultiple(teamFetch).Entities;
+    var teamRoles = new List<string>();
+    foreach (var team in assignedTeams)
+    {
+        var teamRoleFetch = new Microsoft.Xrm.Sdk.Query.FetchExpression($@"<fetch>
+          <entity name='role'>
+            <attribute name='name' />
+            <link-entity name='teamroles' from='roleid' to='roleid' intersect='true'>
+              <filter>
+                <condition attribute='teamid' operator='eq' value='{team.Id}' />
+              </filter>
+            </link-entity>
+          </entity>
+        </fetch>");
+        teamRoles.AddRange(service.RetrieveMultiple(teamRoleFetch).Entities
+            .Select(entity => entity.GetAttributeValue<string>("name")));
+    }
     report["crmProvisioningContext"] = new
     {
         businessUnit = businessUnit?.Name,
         crmUserName = crmUserDetails.GetAttributeValue<string>("fullname"),
         crmUserApplicationId = crmUserDetails.GetAttributeValue<Guid?>("applicationid"),
         crmUserDisabled = crmUserDetails.GetAttributeValue<bool?>("isdisabled"),
+        accessMode = crmUserDetails.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("accessmode")?.Value,
         assignedRoles,
+        assignedTeams = assignedTeams.Select(team => team.GetAttributeValue<string>("name")).ToArray(),
+        teamRoles,
         privilegeReport
     };
 
