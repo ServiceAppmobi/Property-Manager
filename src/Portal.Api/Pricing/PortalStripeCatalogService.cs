@@ -92,8 +92,10 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
             throw new ArgumentException("A valid ISO country code is required.", nameof(countryCode));
 
         var allPrices = await ReadActivePricesAsync(cancellationToken);
-        var plans = BuildSubscriptionCatalog(allPrices)
+        var countryPlanCatalog = BuildSubscriptionCatalog(allPrices)
             .Where(x => x.CountryCode == country)
+            .ToArray();
+        var plans = countryPlanCatalog
             .Select(x => new PortalStripeWebsitePlan(
                 x.PackageCode,
                 ToMajor(x.UnitAmountMinor, x.CurrencyCode),
@@ -107,15 +109,9 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
         var rates = BuildChannelRates(allPrices, country);
         var bundles = BuildChannelBundles(allPrices, country);
         var product = FindCountryProduct(allPrices, country);
-        var countryName = plans.Length > 0
-            ? BuildSubscriptionCatalog(allPrices).First(x => x.CountryCode == country).CountryName
-            : product.CountryName;
-        var flag = plans.Length > 0
-            ? BuildSubscriptionCatalog(allPrices).First(x => x.CountryCode == country).CountryFlag
-            : product.CountryFlag;
-        var currency = plans.Length > 0
-            ? BuildSubscriptionCatalog(allPrices).First(x => x.CountryCode == country).CurrencyCode
-            : product.CurrencyCode;
+        var countryName = countryPlanCatalog.FirstOrDefault()?.CountryName ?? product.CountryName;
+        var flag = countryPlanCatalog.FirstOrDefault()?.CountryFlag ?? product.CountryFlag;
+        var currency = countryPlanCatalog.FirstOrDefault()?.CurrencyCode ?? product.CurrencyCode;
 
         if (string.IsNullOrWhiteSpace(currency))
             currency = rates.Sms is not null ? ReadRateCurrency(allPrices, country, "portal_manager_sms")
@@ -126,7 +122,7 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
                                rates.Whatsapp is not null || bundles.Count > 0;
 
         return new PortalStripeWebsiteCatalog(
-            "stripe_live", BuildSubscriptionCatalog(allPrices),
+            "stripe_live", countryPlanCatalog,
             country, countryName, flag, currency, pricingAvailable, plans.Length > 0,
             plans, rates, bundles, CatalogVersion);
     }
