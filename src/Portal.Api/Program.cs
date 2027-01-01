@@ -334,8 +334,11 @@ var portalWebOrigin = RequiredEnvironment("PORTAL_WEB_ORIGIN");
 var portalCrmConnection = RequiredEnvironment("PORTAL_CRM_CONNECTION");
 var crmMemberships = new CrmMembershipService(portalCrmConnection);
 var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
+var crmPricingCatalog = new CrmPricingCatalogService(portalCrmConnection);
 
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+builder.Services.AddHttpClient();
+builder.Services.AddHostedService<TwilioPricingSyncService>();
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -412,6 +415,25 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
     catch
     {
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+});
+
+app.MapGet("/api/public/pricing/catalog", (HttpContext http, string? countryCode) =>
+{
+    var selectedCountry = countryCode ??
+        http.Request.Headers["CloudFront-Viewer-Country"].FirstOrDefault() ??
+        http.Request.Headers["CF-IPCountry"].FirstOrDefault();
+    try
+    {
+        var normalized = CrmPricingCatalogService.NormalizeCountryCode(selectedCountry);
+        var catalog = crmPricingCatalog.GetCountryPriceList(normalized);
+        return catalog is null
+            ? Results.NotFound(new { countryCode = normalized, message = "No active local price list is available." })
+            : Results.Ok(catalog);
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest(new { message = "Select a valid two-letter country code." });
     }
 });
 
@@ -500,6 +522,43 @@ api.MapPost("/onboarding/communities", async (
             "Nie udało się potwierdzić zakończenia rejestracji. Odśwież panel przed ponownym wysłaniem.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
+});
+
+api.MapGet("/pricing/catalog", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+
+    var role = await crmMemberships.ResolveRoleAsync(
+        connection, transaction, GetCrmLogin(http) ?? string.Empty, tenantId, ct);
+    if (role is null) return Results.Forbid();
+
+    string countryCode;
+    await using (var countryQuery = new NpgsqlCommand(
+        "SELECT country_code FROM portal_tenants WHERE id = @tenant_id",
+        connection, transaction))
+    {
+        countryQuery.Parameters.AddWithValue("tenant_id", tenantId);
+        var value = await countryQuery.ExecuteScalarAsync(ct);
+        countryCode = value?.ToString()?.Trim() ?? "ZZ";
+    }
+
+    var catalog = crmPricingCatalog.GetCountryPriceList(countryCode);
+    await transaction.CommitAsync(ct);
+    if (catalog is null)
+        return Results.NotFound(new
+        {
+            countryCode,
+            message = "No active CRM price list is configured for this community country."
+        });
+    return Results.Ok(catalog);
 });
 
 api.MapGet("/tenant-settings", async (
