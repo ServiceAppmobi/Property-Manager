@@ -116,7 +116,7 @@ export default function PortalAuthShell() {
 
   async function signOut() {
     await portalSignOut();
-    setIdentity(null);setSelected(null);setReturnSelected(null);setPassword("");setCode("");setChallenge(false);setPasswordChallenge(false);setOnboarding(false);setError(null);
+    setIdentity(null);setSelected(null);setReturnSelected(null);setPassword("");setCode("");setChallenge(false);setPasswordChallenge(false);setOnboarding(false);setError(null);setRegistrationComplete(null);
   }
 
   function updateCommunityField<K extends keyof CommunityForm>(key:K,value:CommunityForm[K]) {
