@@ -1,4 +1,5 @@
 name: Recover marketing login popup source
+run-name: Recover original marketing popup source
 on:
   push:
     branches:
