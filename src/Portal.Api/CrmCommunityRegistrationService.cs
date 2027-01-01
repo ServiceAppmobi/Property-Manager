@@ -56,6 +56,8 @@ public sealed class CrmCommunityRegistrationService
         var country = service.Retrieve("new_panstwo", request.CountryId, CountryColumns());
         var countryOption = ToCountryOption(country)
             ?? throw new CommunityRegistrationException(400, "Wybrany kraj nie ma kompletnej konfiguracji w systemie.");
+        if (!SupportedCountryCodes.Contains(countryOption.CountryCode))
+            throw new CommunityRegistrationException(403, "Rejestracja wspólnoty nie jest obecnie dostępna w wybranym kraju.");
         var priceList = country.GetAttributeValue<EntityReference>("new_cennik");
         if (priceList is null)
             throw new CommunityRegistrationException(409, "Dla wybranego kraju nie skonfigurowano cennika.");
