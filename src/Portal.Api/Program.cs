@@ -47,6 +47,10 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
             .Select(a => new
             {
                 logicalName = a.LogicalName,
+                displayName = a.DisplayName?.UserLocalizedLabel?.Label ??
+                    a.DisplayName?.LocalizedLabels?.FirstOrDefault()?.Label,
+                description = a.Description?.UserLocalizedLabel?.Label ??
+                    a.Description?.LocalizedLabels?.FirstOrDefault()?.Label,
                 type = a.AttributeType?.ToString(),
                 requiredLevel = a.RequiredLevel?.Value.ToString(),
                 validForCreate = a.IsValidForCreate,
@@ -96,9 +100,20 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     {
         ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet(
             "new_name", "emailaddress", "new_imie", "new_nazwisko", "new_telefonkomorkowy",
-            "new_adres", "new_miasto", "new_wojewodztwo", "new_kodpocztowy",
-            "new_okresprobnykonta", "new_statususlugi", "new_rozpoczecieserwisu",
-            "new_zakonczenieserwisu"),
+            "new_adres", "new_miasto", "new_wojewodztwo", "new_kodpocztowy", "new_firma",
+            "new_firma2", "new_nip", "new_regon", "new_okresprobnykonta", "new_statususlugi",
+            "new_rozpoczecieserwisu", "new_zakonczenieserwisu", "new_datarozpoczeciauslugi",
+            "new_datawygasnieciauslugi", "new_informacjaokoncuuslugilist",
+            "new_informacjaokoncuuslugisms", "new_informacjiokoncuuslugilist",
+            "new_przypomnienieokoncuuslugilist", "new_przypomnienieokoncuuslugisms",
+            "new_przypomnienieowygasnieciudostepudosystemu",
+            "new_rachunekzawykupionauslugedostarczyclistem",
+            "new_rachunekzawyupionauslugedostarczycemailem",
+            "new_rachunekzawykupionauslugeudostepniconline", "new_wykupionausluga",
+            "new_ilosczarzadzanychwspolnot", "new_ilosczarzadzanychlokali",
+            "new_ilosclokaliwolnadoutworzenia", "new_liczbajednostekdoutworzeniawusludze",
+            "new_liczbautworzonychlokali", "new_liczbazarzadzanychlokaliwusludze",
+            "new_powierzchniazarzadzanychlokaliwm2"),
         TopCount = 20
     };
     var managerRecords = service.RetrieveMultiple(managerQuery).Entities;
@@ -115,8 +130,27 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
             hasCity = !string.IsNullOrWhiteSpace(entity.GetAttributeValue<string>("new_miasto")),
             trialPeriod = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_okresprobnykonta")?.Value,
             serviceStatus = entity.GetAttributeValue<Microsoft.Xrm.Sdk.OptionSetValue>("new_statususlugi")?.Value,
-            serviceStartPresent = entity.GetAttributeValue<DateTime?>("new_rozpoczecieserwisu") is not null,
-            serviceEndPresent = entity.GetAttributeValue<DateTime?>("new_zakonczenieserwisu") is not null
+            serviceStart = entity.GetAttributeValue<DateTime?>("new_rozpoczecieserwisu"),
+            serviceEnd = entity.GetAttributeValue<DateTime?>("new_zakonczenieserwisu"),
+            trialStart = entity.GetAttributeValue<DateTime?>("new_datarozpoczeciauslugi"),
+            trialEnd = entity.GetAttributeValue<DateTime?>("new_datawygasnieciauslugi"),
+            emailEndNotice = entity.GetAttributeValue<bool?>("new_informacjaokoncuuslugilist"),
+            smsEndNotice = entity.GetAttributeValue<bool?>("new_informacjaokoncuuslugisms"),
+            emailEndNoticeLegacy = entity.GetAttributeValue<bool?>("new_informacjiokoncuuslugilist"),
+            emailReminder = entity.GetAttributeValue<bool?>("new_przypomnienieokoncuuslugilist"),
+            smsReminder = entity.GetAttributeValue<bool?>("new_przypomnienieokoncuuslugisms"),
+            accessExpiryReminder = entity.GetAttributeValue<bool?>("new_przypomnienieowygasnieciudostepudosystemu"),
+            invoiceByPost = entity.GetAttributeValue<bool?>("new_rachunekzawykupionauslugedostarczyclistem"),
+            invoiceByEmail = entity.GetAttributeValue<bool?>("new_rachunekzawyupionauslugedostarczycemailem"),
+            invoiceOnline = entity.GetAttributeValue<bool?>("new_rachunekzawykupionauslugeudostepniconline"),
+            purchasedService = entity.GetAttributeValue<string>("new_wykupionausluga"),
+            managedCommunities = entity.GetAttributeValue<int?>("new_ilosczarzadzanychwspolnot"),
+            managedUnits = entity.GetAttributeValue<int?>("new_ilosczarzadzanychlokali"),
+            freeUnits = entity.GetAttributeValue<int?>("new_ilosclokaliwolnadoutworzenia"),
+            unitsToCreate = entity.GetAttributeValue<int?>("new_liczbajednostekdoutworzeniawusludze"),
+            createdUnits = entity.GetAttributeValue<int?>("new_liczbautworzonychlokali"),
+            serviceUnits = entity.GetAttributeValue<int?>("new_liczbazarzadzanychlokaliwusludze"),
+            managedArea = entity.GetAttributeValue<decimal?>("new_powierzchniazarzadzanychlokaliwm2")
         }).ToArray()
     };
 
@@ -133,6 +167,49 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
             countryCode = entity.GetAttributeValue<string>("new_kodpanstwa"),
             priceList = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("new_cennik")?.Name,
             dialingPrefix = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("new_prefix")?.Name
+        }).ToArray();
+
+    var supportedCountryCodes = new[] { "BR", "ES", "MX", "AR", "CL", "PH", "VN", "ID", "IE", "PT", "PL", "GB", "US" };
+    var countryFeatureQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("new_panstwo")
+    {
+        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet(
+            "new_name", "new_kodpanstwa", "new_basic1", "new_basic2", "new_basic3",
+            "new_profesional", "new_profesional1", "new_profesional2", "new_profesional3",
+            "new_enterprise", "new_enterprise1", "new_enterprise2", "new_enterprise3",
+            "new_cennik"),
+        Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
+        {
+            Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
+                "new_kodpanstwa", Microsoft.Xrm.Sdk.Query.ConditionOperator.In,
+                supportedCountryCodes.Cast<object>().ToArray()) }
+        }
+    };
+    report["countrySubscriptionFlags"] = service.RetrieveMultiple(countryFeatureQuery).Entities
+        .Select(entity => new
+        {
+            country = entity.GetAttributeValue<string>("new_name"),
+            countryCode = entity.GetAttributeValue<string>("new_kodpanstwa"),
+            basic = new[]
+            {
+                entity.GetAttributeValue<bool?>("new_basic1"),
+                entity.GetAttributeValue<bool?>("new_basic2"),
+                entity.GetAttributeValue<bool?>("new_basic3")
+            },
+            professional = new[]
+            {
+                entity.GetAttributeValue<bool?>("new_profesional"),
+                entity.GetAttributeValue<bool?>("new_profesional1"),
+                entity.GetAttributeValue<bool?>("new_profesional2"),
+                entity.GetAttributeValue<bool?>("new_profesional3")
+            },
+            enterprise = new[]
+            {
+                entity.GetAttributeValue<bool?>("new_enterprise"),
+                entity.GetAttributeValue<bool?>("new_enterprise1"),
+                entity.GetAttributeValue<bool?>("new_enterprise2"),
+                entity.GetAttributeValue<bool?>("new_enterprise3")
+            },
+            priceList = entity.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("new_cennik")?.Name
         }).ToArray();
 
     var priceListQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("pricelevel")
@@ -213,9 +290,28 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
             note = "Privilege metadata could not be read: " + ex.GetType().Name
         };
     }
+    var crmUserDetails = service.Retrieve("systemuser", whoAmI.UserId,
+        new Microsoft.Xrm.Sdk.Query.ColumnSet("fullname", "applicationid", "accessmode", "isdisabled"));
+    var roleFetch = new Microsoft.Xrm.Sdk.Query.FetchExpression($@"<fetch>
+      <entity name='role'>
+        <attribute name='name' />
+        <attribute name='roleid' />
+        <link-entity name='systemuserroles' from='roleid' to='roleid' intersect='true'>
+          <filter>
+            <condition attribute='systemuserid' operator='eq' value='{whoAmI.UserId}' />
+          </filter>
+        </link-entity>
+      </entity>
+    </fetch>");
+    var assignedRoles = service.RetrieveMultiple(roleFetch).Entities
+        .Select(entity => entity.GetAttributeValue<string>("name")).ToArray();
     report["crmProvisioningContext"] = new
     {
         businessUnit = businessUnit?.Name,
+        crmUserName = crmUserDetails.GetAttributeValue<string>("fullname"),
+        crmUserApplicationId = crmUserDetails.GetAttributeValue<Guid?>("applicationid"),
+        crmUserDisabled = crmUserDetails.GetAttributeValue<bool?>("isdisabled"),
+        assignedRoles,
         privilegeReport
     };
 
