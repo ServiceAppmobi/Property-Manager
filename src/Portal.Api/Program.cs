@@ -431,6 +431,7 @@ app.MapGet("/health/ready", async (NpgsqlDataSource dataSource, CancellationToke
 app.MapGet("/api/public/pricing/catalog", async (
     HttpContext http,
     PortalStripeCatalogService pricingCatalog,
+    PortalPricingAuditService pricingAudit,
     string? countryCode,
     CancellationToken ct) =>
 {
@@ -443,7 +444,15 @@ app.MapGet("/api/public/pricing/catalog", async (
 
     try
     {
-        return Results.Ok(await pricingCatalog.GetWebsiteCatalogAsync(selectedCountry, ct));
+        var catalog = await pricingCatalog.GetWebsiteCatalogAsync(selectedCountry, ct);
+        var smsAudit = await pricingAudit.GetLatestSmsAuditAsync(selectedCountry, ct);
+        return Results.Ok(catalog with
+        {
+            SmsPricingPublishable = smsAudit?.IsPublishable == true,
+            SmsPricingStatus = smsAudit?.Status ?? "awaiting_cost_snapshot",
+            WhatsappPricingPublishable = false,
+            WhatsappPricingStatus = "meta_category_rates_required"
+        });
     }
     catch (ArgumentException ex)
     {
@@ -587,6 +596,7 @@ api.MapGet("/pricing/catalog", async (
     HttpContext http,
     NpgsqlDataSource dataSource,
     PortalStripeCatalogService pricingCatalog,
+    PortalPricingAuditService pricingAudit,
     CancellationToken ct) =>
 {
     if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
@@ -615,7 +625,14 @@ api.MapGet("/pricing/catalog", async (
         return Results.NotFound(new { countryCode, message = "The community has no supported billing country." });
 
     var catalog = await pricingCatalog.GetWebsiteCatalogAsync(countryCode, ct);
-    return Results.Ok(catalog);
+    var smsAudit = await pricingAudit.GetLatestSmsAuditAsync(countryCode, ct);
+    return Results.Ok(catalog with
+    {
+        SmsPricingPublishable = smsAudit?.IsPublishable == true,
+        SmsPricingStatus = smsAudit?.Status ?? "awaiting_cost_snapshot",
+        WhatsappPricingPublishable = false,
+        WhatsappPricingStatus = "meta_category_rates_required"
+    });
 });
 
 api.MapGet("/tenant-settings", async (
