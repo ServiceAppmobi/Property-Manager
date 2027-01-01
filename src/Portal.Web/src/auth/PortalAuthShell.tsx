@@ -44,6 +44,7 @@ const fieldClass = "w-full rounded-xl border border-slate-200 bg-white px-3.5 py
 const labelClass = "mb-1.5 block text-xs font-semibold text-slate-600";
 
 export default function PortalAuthShell() {
+  const [demoMode,setDemoMode]=useState(()=>new URLSearchParams(window.location.search).get("auth")!=="1");
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [code,setCode]=useState("");
@@ -72,9 +73,9 @@ export default function PortalAuthShell() {
   }
 
   useEffect(()=>{
-    if(configError)return;
+    if(configError || demoMode)return;
     void refreshIdentity().catch(()=>{});
-  },[]);
+  },[demoMode]);
 
   useEffect(()=>{
     if(!onboarding || countriesLoaded || countriesLoading)return;
@@ -213,6 +214,10 @@ export default function PortalAuthShell() {
     username:identity.username,
     memberships:identity.memberships
   }:null;
+
+  const demoSession:PortalPreviewSession={accessToken:"demo-session",tenantId:"demo-community",tenantName:"Przykładowa wspólnota (DEMO)",role:"manager",username:"Gość demonstracyjny",memberships:[{tenantId:"demo-community",tenantName:"Przykładowa wspólnota (DEMO)",countryCode:"ES",role:"manager"}]};
+
+  if(demoMode)return <PortalPreview session={demoSession} demoMode onSignOut={()=>setDemoMode(false)} onCreateCommunity={()=>setError("Rejestracja wspólnoty jest dostępna po zalogowaniu.")} onSelectCommunity={()=>{}}/>;
 
   if(session)return <PortalPreview
     session={session}
