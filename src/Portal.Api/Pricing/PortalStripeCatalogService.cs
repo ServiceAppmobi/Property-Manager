@@ -18,24 +18,6 @@ public sealed record PortalStripeCatalogItem(
     string TaxBehavior,
     string Interval);
 
-public sealed record PortalStripeQuoteRequest(string CountryCode, string PackageCode, int UnitCount);
-
-public sealed record PortalStripeQuote(
-    string CountryCode,
-    string CurrencyCode,
-    string CountryName,
-    string CountryFlag,
-    string PackageCode,
-    int UnitCount,
-    string? MinimumPriceId,
-    string UnitPriceId,
-    long GrossAmountMinor,
-    decimal DiscountRate,
-    long DiscountAmountMinor,
-    long NetAmountMinor,
-    string TaxBehavior,
-    string CatalogVersion);
-
 public sealed record PortalStripeWebsitePlan(
     string Id,
     decimal PricePerUnitBrl,
@@ -147,31 +129,6 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
             "stripe_live", BuildSubscriptionCatalog(allPrices),
             country, countryName, flag, currency, pricingAvailable, plans.Length > 0,
             plans, rates, bundles, CatalogVersion);
-    }
-
-    public async Task<PortalStripeQuote> QuoteAsync(PortalStripeQuoteRequest request, CancellationToken cancellationToken = default)
-    {
-        if (request.UnitCount <= 0)
-            throw new ArgumentOutOfRangeException(nameof(request.UnitCount), "At least one property is required.");
-
-        var country = request.CountryCode.Trim().ToUpperInvariant();
-        var package = request.PackageCode.Trim().ToLowerInvariant();
-        if (country.Length != 2 || package is not ("basic" or "pro" or "enterprise"))
-            throw new ArgumentException("A valid country and Basic, Pro or Enterprise package are required.");
-
-        var item = (await GetCatalogAsync(cancellationToken))
-            .SingleOrDefault(x => x.CountryCode == country && x.PackageCode == package);
-        if (item is null)
-            throw new KeyNotFoundException("No active Stripe monthly price exists for this country and package.");
-
-        var gross = checked(item.MinimumAmountMinor + item.UnitAmountMinor * request.UnitCount);
-        var rate = PortalPlanPricingPolicy.DiscountRateFor(request.UnitCount);
-        var discount = decimal.ToInt64(decimal.Round(gross * rate, 0, MidpointRounding.AwayFromZero));
-
-        return new PortalStripeQuote(
-            item.CountryCode, item.CurrencyCode, item.CountryName, item.CountryFlag,
-            item.PackageCode, request.UnitCount, item.MinimumPriceId, item.UnitPriceId,
-            gross, rate, discount, gross - discount, item.TaxBehavior, item.CatalogVersion);
     }
 
     private async Task<IReadOnlyList<JsonElement>> ReadActivePricesAsync(CancellationToken cancellationToken)
