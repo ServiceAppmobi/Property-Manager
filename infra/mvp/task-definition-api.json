@@ -64,7 +64,7 @@
         },
         {
           "name": "PORTAL_STRIPE_SECRET_KEY",
-          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:serviceapp/net10/mobile-api/config-AojwJ1:AppSettings__StripeSecretKey::"
+          "valueFrom": "arn:aws:secretsmanager:eu-west-2:214205820001:secret:serviceapp/net10/mobile-api/config-AojwJ1:Stripe_Account::"
         }
       ],
       "logConfiguration": {

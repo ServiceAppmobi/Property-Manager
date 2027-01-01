@@ -4,6 +4,7 @@ on:
     branches: [portal-mvp-infra]
     paths:
       - ".github/workflows/portal-pricing-smoke-test.yml"
+      - "infra/mvp/task-definition-api.json"
 permissions:
   contents: read
 jobs:
@@ -27,9 +28,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error \
-            "https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=BR" \
-            -o /tmp/pricing-br.json
+          status=0
+          for attempt in $(seq 1 36); do
+            status=$(curl --silent --show-error --output /tmp/pricing-br.json --write-out "%{http_code}" \
+              "https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=BR" || true)
+            if [ "$status" = "200" ]; then break; fi
+            sleep 10
+          done
+          if [ "$status" != "200" ]; then
+            echo "Brazil pricing endpoint did not become ready; last HTTP status: $status"
+            cat /tmp/pricing-br.json || true
+            exit 1
+          fi
           python3 - <<'PY'
           import json
           data = json.load(open("/tmp/pricing-br.json", encoding="utf-8"))
