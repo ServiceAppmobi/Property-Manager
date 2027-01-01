@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
+import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type PortalPricingMarginAudit, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
 export default function PortalGate() {
@@ -42,6 +42,7 @@ export default function PortalGate() {
   const [pricingCatalog,setPricingCatalog]=useState<PortalPricingCatalog|null>(null);
   const [pricingLoading,setPricingLoading]=useState(false);
   const [pricingError,setPricingError]=useState<string|null>(null);
+  const [pricingAudit,setPricingAudit]=useState<PortalPricingMarginAudit|null>(null);
   const configError=cognitoConfigurationError();
   const calendarDays=Array.from({length:7},(_,index)=>{
     const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()+calendarOffset*7+index);
@@ -205,14 +206,17 @@ export default function PortalGate() {
   async function castVote(voteId:string,optionId:string){if(!selected||!identity)return;const c=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:identity.accessToken,tenantId:selected.tenantId}));try{await c.castVote(voteId,optionId);await loadModules(selected,identity);}catch(e){setModuleError(e instanceof Error?e.message:"Nie udało się oddać głosu.");}}
 
   async function loadPricingCatalog(membership:PortalMembership,currentIdentity:PortalIdentity){
-    setPricingLoading(true);setPricingError(null);setPricingCatalog(null);
+    setPricingLoading(true);setPricingError(null);setPricingCatalog(null);setPricingAudit(null);
     const client=new PortalApiClient(import.meta.env.VITE_PORTAL_API_BASE_URL!,()=>({accessToken:currentIdentity.accessToken,tenantId:membership.tenantId}));
-    try{setPricingCatalog(await client.getPricingCatalog());}
+    try{
+      setPricingCatalog(await client.getPricingCatalog());
+      try { setPricingAudit(await client.getPricingMarginAudit()); } catch { setPricingAudit(null); }
+    }
     catch(err){setPricingError(err instanceof Error?err.message:"Nie udało się pobrać cennika dla kraju wspólnoty.");}
     finally{setPricingLoading(false);}
   }
 
-  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);}
+  async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
 
   return <main className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
     <section className="w-full max-w-xl bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8">
@@ -285,6 +289,38 @@ export default function PortalGate() {
                </div>
              </div>}
            </section>
+           {pricingAudit&&<section className="mt-4 rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+             <div className="flex flex-wrap items-start justify-between gap-2">
+               <b className="text-sm text-slate-900">Kontrola marży SMS · widok zarządcy</b>
+               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${pricingAudit.status.startsWith("under_")?"bg-red-100 text-red-800":"bg-amber-100 text-amber-900"}`}>{pricingAudit.status}</span>
+             </div>
+             <div className="mt-3 grid gap-2 sm:grid-cols-2">
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Maksymalny koszt Twilio / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.maximumOutboundCostPerSegment)}</p>
+               </div>
+               <div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena przy marży 50% / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.providerCurrency,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegment)}</p>
+               </div>
+               {pricingAudit.minimumRetailPerSegmentLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Minimalna cena lokalna / segment</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.minimumRetailPerSegmentLocal)}</p>
+               </div>}
+               {pricingAudit.currentOveragePriceLocal!==null&&pricingAudit.localCurrencyCode&&<div className="rounded-lg border border-slate-200 bg-white p-3">
+                 <p className="text-xs text-slate-500">Aktualna cena Stripe / wiadomość</p>
+                 <p className="mt-1 text-sm font-semibold tabular-nums">{new Intl.NumberFormat(undefined,{style:"currency",currency:pricingAudit.localCurrencyCode,maximumFractionDigits:4}).format(pricingAudit.currentOveragePriceLocal)}</p>
+                 {pricingAudit.estimatedGrossMargin!==null&&<p className="mt-1 text-xs text-slate-500">Szacowana marża przy 1 segmencie: {(pricingAudit.estimatedGrossMargin*100).toFixed(1)}%</p>}
+               </div>}
+             </div>
+             {pricingAudit.fxRateDate&&<p className="mt-2 text-xs text-slate-500">Kurs FX: {pricingAudit.fxRate} · data: {pricingAudit.fxRateDate}</p>}
+             {pricingAudit.bundleEstimatesJson!=="[]"&&<div className="mt-3">
+               <p className="text-xs font-semibold text-slate-700">Kontrola pakietów przy 100% wykorzystaniu (1 segment / wiadomość)</p>
+               <pre className="mt-1 overflow-x-auto rounded-lg bg-white p-2 text-[11px] text-slate-700">{pricingAudit.bundleEstimatesJson}</pre>
+             </div>}
+             <p className="mt-3 text-xs leading-5 text-slate-600">{pricingAudit.validationNote}</p>
+             <p className="mt-2 text-xs font-semibold text-amber-800">{pricingAudit.isPublishable?"Cennik może być publikowany.":"Automatyczna publikacja zablokowana do czasu weryfikacji kosztów operatorów i liczby segmentów."}</p>
+           </section>}
            {moduleError&&<p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 rounded-lg p-3">{moduleError}</p>}
           {loadingData&&<p className="text-sm text-slate-500 mt-3">Pobieram dane wspólnoty z odizolowanego API…</p>}
           <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3">
