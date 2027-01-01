@@ -86,7 +86,7 @@ export default function PortalAuthShell() {
       {configError?<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{configError}</div>:identity&&identity.memberships.length===0?
         <div>
           <h1 className="text-xl font-bold text-[#142d4d]">Witamy w Portalu Zarządcy</h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600">Twoje konto jest aktywne. Brak przypisanej wspólnoty jest normalny dla nowego użytkownika i nie ogranicza dostępu do panelu startowego.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">Twoje konto jest aktywne. Brak przypisanej wspólnoty jest normalny dla nowego użytkownika i nie ogranicza dostępu do panelu startowego. Możesz wrócić do tego panelu po zakończeniu rejestracji wspólnoty.</p>
           <section className="mt-5 rounded-2xl border border-blue-100 bg-blue-50/60 p-5">
             <h2 className="text-base font-semibold text-[#142d4d]">Zacznij od utworzenia wspólnoty</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">Po utworzeniu wspólnoty i powiązaniu Twojego konta z nią w Dynamics CRM pojawi się ona tutaj automatycznie. Nie musisz czekać na zaproszenie ani ręczne przypisanie przez innego administratora.</p>
