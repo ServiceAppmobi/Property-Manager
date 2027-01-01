@@ -316,7 +316,7 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
                     CultureInfo.InvariantCulture, out var packageSize) || packageSize <= 0)
                 continue;
 
-            var amount = ReadLong(price, "unit_amount");
+            var amount = ReadDecimal(price, "unit_amount_decimal") ?? ReadLong(price, "unit_amount");
             var priceId = ReadString(price, "id");
             if (priceId is null) continue;
             bundles.Add(new PortalStripeChannelBundle(
