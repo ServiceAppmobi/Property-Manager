@@ -19,7 +19,8 @@ The script:
 - reads the public catalog from https://portal-api.serviceapp.mobi/api/public/pricing/catalog?countryCode=XX;
 - hides the old hard-coded BRL price fallbacks, then renders country-specific subscription prices and a local-currency calculator;
 - displays SMS/WhatsApp overage prices and prepaid bundles only after the backend marks their cost model publishable; until then it displays a cost-validation notice;
-- shows an unavailable/error message instead of displaying the wrong country's prices.
+- shows an unavailable/error message instead of displaying the wrong country's prices;
+- never falls back to BRL or another market when a country has no active Stripe prices (the current Stripe subscription catalogue covers 36 countries).
 
 ## Architecture and safety
 
