@@ -157,39 +157,66 @@ if (args.Contains("--crm-metadata-probe", StringComparer.Ordinal))
     var crmUser = service.Retrieve("systemuser", whoAmI.UserId,
         new Microsoft.Xrm.Sdk.Query.ColumnSet("businessunitid"));
     var businessUnit = crmUser.GetAttributeValue<Microsoft.Xrm.Sdk.EntityReference>("businessunitid");
-    var userPrivileges = (Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesResponse)service.Execute(
-        new Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesRequest { UserId = whoAmI.UserId });
-    var privilegeIds = userPrivileges.RolePrivileges.Select(p => p.PrivilegeId).ToArray();
-    var privilegeQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("privilege")
+    var privilegeReport = new
     {
-        ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet("name", "privilegeid"),
-        Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
-        {
-            Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
-                "privilegeid", Microsoft.Xrm.Sdk.Query.ConditionOperator.In,
-                privilegeIds.Cast<object>().ToArray()) }
-        }
+        privilegeCount = 0,
+        createAndUpdatePrivileges = Array.Empty<object>(),
+        note = "CRM returned no per-user role privilege rows for this application identity."
     };
-    var relevantPrivileges = service.RetrieveMultiple(privilegeQuery).Entities
-        .Where(entity =>
+    try
+    {
+        var userPrivileges = (Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesResponse)service.Execute(
+            new Microsoft.Crm.Sdk.Messages.RetrieveUserPrivilegesRequest { UserId = whoAmI.UserId });
+        var privilegeIds = userPrivileges.RolePrivileges.Select(p => p.PrivilegeId).ToArray();
+        if (privilegeIds.Length > 0)
         {
-            var name = entity.GetAttributeValue<string>("name") ?? string.Empty;
-            return name.Contains("CreateAccount", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("UpdateAccount", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("CreateContact", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("UpdateContact", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("CreateNew_zarzadca", StringComparison.OrdinalIgnoreCase);
-        })
-        .Select(entity => new
+            var privilegeQuery = new Microsoft.Xrm.Sdk.Query.QueryExpression("privilege")
+            {
+                ColumnSet = new Microsoft.Xrm.Sdk.Query.ColumnSet("name", "privilegeid"),
+                Criteria = new Microsoft.Xrm.Sdk.Query.FilterExpression
+                {
+                    Conditions = { new Microsoft.Xrm.Sdk.Query.ConditionExpression(
+                        "privilegeid", Microsoft.Xrm.Sdk.Query.ConditionOperator.In,
+                        privilegeIds.Cast<object>().ToArray()) }
+                }
+            };
+            var relevantPrivileges = service.RetrieveMultiple(privilegeQuery).Entities
+                .Where(entity =>
+                {
+                    var name = entity.GetAttributeValue<string>("name") ?? string.Empty;
+                    return name.Contains("CreateAccount", StringComparison.OrdinalIgnoreCase) ||
+                           name.Contains("UpdateAccount", StringComparison.OrdinalIgnoreCase) ||
+                           name.Contains("CreateContact", StringComparison.OrdinalIgnoreCase) ||
+                           name.Contains("UpdateContact", StringComparison.OrdinalIgnoreCase) ||
+                           name.Contains("CreateNew_zarzadca", StringComparison.OrdinalIgnoreCase);
+                })
+                .Select(entity => new
+                {
+                    name = entity.GetAttributeValue<string>("name"),
+                    depth = userPrivileges.RolePrivileges
+                        .First(p => p.PrivilegeId == entity.Id).Depth.ToString()
+                }).ToArray();
+            privilegeReport = new
+            {
+                privilegeCount = privilegeIds.Length,
+                createAndUpdatePrivileges = relevantPrivileges.Cast<object>().ToArray(),
+                note = (string?)null
+            };
+        }
+    }
+    catch (Exception ex)
+    {
+        privilegeReport = new
         {
-            name = entity.GetAttributeValue<string>("name"),
-            depth = userPrivileges.RolePrivileges
-                .First(p => p.PrivilegeId == entity.Id).Depth.ToString()
-        }).ToArray();
+            privilegeCount = 0,
+            createAndUpdatePrivileges = Array.Empty<object>(),
+            note = "Privilege metadata could not be read: " + ex.GetType().Name
+        };
+    }
     report["crmProvisioningContext"] = new
     {
         businessUnit = businessUnit?.Name,
-        createAndUpdatePrivileges = relevantPrivileges
+        privilegeReport
     };
 
     Console.WriteLine("DYNAMICS_CRM_METADATA " + System.Text.Json.JsonSerializer.Serialize(report));
