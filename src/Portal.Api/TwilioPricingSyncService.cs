@@ -275,7 +275,7 @@ public sealed class TwilioPricingSyncService(
         if (anyBundleUnderMargin)
             status = "under_minimum_margin_one_segment";
 
-        var note = $"Cost uses the maximum Twilio current_price across outbound carriers ({payload.CurrencyCode}); FX {fxRate.Value} {payload.CurrencyCode}/{catalog.Currency} dated {catalog.FxRateDate?.ToString("yyyy-MM-dd") ?? "same currency"}. The comparison assumes one SMS segment per message. Carrier passthrough fees and multi-segment messages are not yet verified; this is an estimate and is not auto-published.";
+        var note = $"Cost uses the maximum Twilio current_price across outbound carriers and number types ({payload.CurrencyCode}); FX {fxRate.Value} {payload.CurrencyCode}/{catalog.Currency} dated {catalog.FxRateDate?.ToString("yyyy-MM-dd") ?? "same currency"}. The comparison assumes one SMS segment per message. Carrier passthrough fees and multi-segment messages are not yet verified; this is an estimate and is not auto-published.";
         return new MarginEstimate(maximumOutboundCost, providerMinimum, catalog.Currency,
             catalog.UsdToLocalFxRate, catalog.FxRateDate, minimumLocal, currentOverage,
             status, note, System.Text.Json.JsonSerializer.Serialize(bundleEstimates), estimatedMargin);
