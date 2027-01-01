@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PortalApiClient, type CommonAreaItem, type BookingItem, type FacilityBlockItem, type PortalRole } from "./api/portalApi";
+import type { PortalMembership } from "./auth/cognito";
 import { getPortalAccessToken } from "./auth/cognito";
 import {
   LayoutDashboard, Wallet, Building2, Users, CalendarDays, ClipboardList, CreditCard,
@@ -52,8 +53,8 @@ const navigation = [
   {id:"audit",label:"Audit Trail",icon:ClipboardList},
 ];
 const money = new Intl.NumberFormat("pl-PL",{style:"currency",currency:"EUR",maximumFractionDigits:0});
-export interface PortalPreviewSession { accessToken:string; tenantId:string; tenantName:string; role:PortalRole; username:string; }
-export default function PortalPreview({session,onSignOut,onCreateCommunity}:{session:PortalPreviewSession;onSignOut:()=>void;onCreateCommunity:()=>void}){
+export interface PortalPreviewSession { accessToken:string; tenantId:string; tenantName:string; role:PortalRole; username:string; memberships:PortalMembership[]; }
+export default function PortalPreview({session,onSignOut,onCreateCommunity,onSelectCommunity}:{session:PortalPreviewSession;onSignOut:()=>void;onCreateCommunity:()=>void;onSelectCommunity:(tenantId:string)=>void}){
   const [active,setActive]=useState("dashboard");
   const [activeModule,setActiveModule]=useState("pool");
   const [search,setSearch]=useState("");
@@ -163,7 +164,22 @@ export default function PortalPreview({session,onSignOut,onCreateCommunity}:{ses
               <div className="grid gap-4 xl:grid-cols-3"><section className="rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2"><div className="flex items-center justify-between"><div><h3 className="font-bold text-[#142d4d]">Ostatnie rezerwacje</h3><p className="mt-1 text-xs text-slate-400">Rzeczywiste zdarzenia z API Portalu</p></div><button onClick={()=>setActive("calendar")} className="text-xs font-semibold text-[#1768c4]">Otwórz kalendarz <ArrowUpRight size={13} className="inline"/></button></div>{apiLoading?<div className="py-6 text-sm text-slate-500">Pobieranie…</div>:bookings.length===0?<div className="mt-4 rounded-xl border border-dashed border-slate-200 p-5 text-xs text-slate-500">Brak rezerwacji w tej wspólnocie.</div>:bookings.slice().sort((a,b)=>b.startsAt.localeCompare(a.startsAt)).slice(0,4).map(b=><div key={b.id} className="flex items-center gap-3 border-b border-slate-100 py-4 last:border-0"><span className="rounded-xl bg-blue-50 p-2.5 text-[#1768c4]"><CalendarDays size={17}/></span><div className="min-w-0 flex-1"><div className="text-sm font-semibold text-slate-700">{b.facilityKey}</div><div className="mt-1 text-xs text-slate-400">{new Date(b.startsAt).toLocaleString("pl-PL")} · {b.partySize} osób</div></div><div className="text-right text-[11px] font-semibold text-blue-700">{b.status}</div></div>)}</section><section className="rounded-2xl border border-slate-200 bg-white p-5"><h3 className="font-bold text-[#142d4d]">Szybki dostęp</h3><p className="mt-1 text-xs text-slate-400">Najczęściej używane obszary</p><div className="mt-4 grid grid-cols-2 gap-2">{[{l:"Kalendarz",i:CalendarDays,id:"calendar"},{l:"Zgłoszenia",i:ClipboardList,id:"cases"},{l:"Mieszkańcy",i:Users,id:"residents"},{l:"Dokumenty",i:FileText,id:"files"}].map(x=>{const Icon=x.i;return <button key={x.id} onClick={()=>setActive(x.id)} className="rounded-xl border border-slate-200 p-3 text-left hover:border-blue-300 hover:bg-blue-50"><Icon size={18} className="text-[#1768c4]"/><div className="mt-3 text-xs font-semibold">{x.l}</div></button>})}</div></section></div>
               <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="font-bold text-[#142d4d]">Moduły rezerwacyjne i zasoby</h3><p className="mt-1 text-xs text-slate-400">Moduły aktywowane w ustawieniach wybranej wspólnoty</p></div><div className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">{enabledCount} / 10 aktywnych</div></div><div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{visibleModules.map(m=>{const Icon=m.icon;return <button key={m.id} onClick={()=>{setActive("module");setActiveModule(m.id)}} className="group rounded-xl border border-slate-200 p-4 text-left transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"><div className="flex items-center justify-between"><span className="rounded-xl bg-blue-50 p-2.5 text-[#1768c4]"><Icon size={19}/></span><ArrowUpRight size={15} className="text-slate-300 group-hover:text-blue-600"/></div><div className="mt-3 text-sm font-bold text-[#142d4d]">{m.label}</div><div className="mt-1 min-h-8 text-[11px] leading-4 text-slate-400">{m.description}</div></button>})}</div></section>
             </>}
-          </>:active==="settings"?<section className="space-y-4">
+          </>:active==="communities"?<section className="space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div><h3 className="text-lg font-bold text-[#142d4d]">Wspólnoty przypisane do konta</h3><p className="mt-1 text-sm text-slate-500">Lista wspólnot i role są pobierane z Dynamics CRM. Wszystkie operacje zarządcy wykonujesz w Portalu.</p></div>
+                {session.role==="manager"&&<button onClick={onCreateCommunity} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1768c4] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#1258a8]"><Plus size={15}/> Dodaj wspólnotę</button>}
+              </div>
+              <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {session.memberships.map(m=><article key={m.tenantId} className={`rounded-xl border p-4 ${m.tenantId===session.tenantId?"border-blue-200 bg-blue-50/50":"border-slate-200 bg-white"}`}>
+                  <div className="flex items-start justify-between gap-3"><span className="rounded-xl bg-blue-50 p-2.5 text-[#1768c4]"><Building2 size={18}/></span>{m.tenantId===session.tenantId&&<span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-semibold text-blue-800">Aktualnie otwarta</span>}</div>
+                  <h4 className="mt-3 text-sm font-bold text-[#142d4d]">{m.tenantName}</h4>
+                  <p className="mt-1 text-xs text-slate-500">{m.countryCode} · Rola: {m.role}</p>
+                  <button disabled={m.tenantId===session.tenantId} onClick={()=>onSelectCommunity(m.tenantId)} className="mt-4 w-full rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-default disabled:border-slate-200 disabled:text-slate-400">{m.tenantId===session.tenantId?"Otwarta wspólnota":"Otwórz wspólnotę"}</button>
+                </article>)}
+              </div>
+            </div>
+          </section>:active==="settings"?<section className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-6">
               <h3 className="text-lg font-bold text-[#142d4d]">Konfiguracja wspólnoty</h3>
               <p className="mt-1 text-sm text-slate-500">Widoczność modułów jest kontrolowana przez konfigurację wspólnoty w Dynamics CRM. Do czasu podłączenia tej konfiguracji ustawienia pozostają zablokowane.</p>
