@@ -145,7 +145,16 @@ export default function PortalAuthShell() {
     username:identity.username
   }:null;
 
-  if(session)return <PortalPreview session={session} onSignOut={()=>void signOut()}/>;
+  if(session)return <PortalPreview
+    session={session}
+    onSignOut={()=>void signOut()}
+    onCreateCommunity={()=>{
+      setIdentity(current=>current?{...current,memberships:[]}:current);
+      setSelected(null);
+      setOnboarding(true);
+      setError(null);
+    }}
+  />;
 
   const selectedCountry=countries.find(country=>country.countryId===communityForm.countryId);
 
