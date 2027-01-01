@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import App from "../App";
 import { PortalApiClient, type AnnouncementItem, type BookingItem, type BookingStatusHistoryItem, type CaseItem, type CommonAreaItem, type PortalPricingCatalog, type PortalPricingMarginAudit, type FacilityBlockItem, type ProposalItem, type VoteItem } from "../api/portalApi";
 import { cognitoConfigurationError, loadPortalIdentity, portalConfirmSignIn, portalSignIn, portalSignOut, type PortalIdentity, type PortalMembership } from "./cognito";
 
@@ -234,6 +235,8 @@ export default function PortalGate() {
 
   async function logout(){await portalSignOut();setIdentity(null);setSelected(null);setPassword("");setCode("");setNewPassword("");setConfirmNewPassword("");setNewPasswordRequired(false);setChallenge(false);setCommonAreas([]);setBookings([]);setBlocks([]);setPricingCatalog(null);setPricingError(null);setPricingAudit(null);}
 
+  if(identity&&selected) return <App identity={identity} membership={selected} onSignOut={logout}/>;
+
   return <main className={`min-h-screen bg-[#F2F4F7] ${identity&&selected?"":"flex items-center justify-center p-4"}`}>
     {identity&&selected&&<div className="flex min-h-screen w-full">
       <aside className="hidden lg:block w-[272px] shrink-0 bg-white border-r border-slate-200 p-4 sticky top-0 h-screen overflow-y-auto">
@@ -271,7 +274,7 @@ export default function PortalGate() {
             <p className="mt-3 text-xs text-slate-500">Rejestracja musi zapisywać dane w Dynamics CRM. Aktualne API nie udostępnia jeszcze bezpiecznego endpointu tworzenia wspólnot, więc nie pokazujemy formularza, który nie mógłby zapisać danych.</p>
           </div>
         </section> :
-          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>{setSelected(m);loadModules(m,identity).catch(()=>setModuleError("Nie udało się pobrać danych."));loadTenantTimeZone(m,identity);loadPricingCatalog(m,identity);}} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
+          <div className="grid gap-2 mt-3">{identity.memberships.map(m=><button key={m.tenantId} onClick={()=>setSelected(m)} className={`text-left border rounded-xl p-4 hover:border-blue-500 ${selected?.tenantId===m.tenantId?"border-blue-600 bg-blue-50":"border-slate-200"}`}>
             <span className="font-semibold block">{m.tenantName}</span><span className="text-xs text-slate-500">{m.countryCode} · {m.role}</span>
           </button>)}</div>}
         {selected && <section id="workspace" className="mt-5 border-t pt-5">
