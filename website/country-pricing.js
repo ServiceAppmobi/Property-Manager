@@ -29,7 +29,9 @@
       package: "Pacote pré-pago", unavailable: "Ainda não existe uma tabela de preços publicada para este país.",
       error: "Não foi possível carregar os preços locais. Tente novamente mais tarde.",
       noPlans: "Não há planos de assinatura publicados para este país.",
-      noMessages: "Não há preços de mensagens publicados para este país."
+      noMessages: "Não há preços de mensagens publicados para este país.",
+      pendingSms: "Preços SMS ocultos até à validação dos custos dos operadores e dos segmentos.",
+      pendingWhatsApp: "Preços WhatsApp pendentes da validação das tarifas Meta por categoria."
     },
     es: {
       country: "País y moneda", select: "Seleccione el país", prices: "Precios locales",
@@ -38,7 +40,9 @@
       package: "Paquete prepago", unavailable: "Todavía no hay una tarifa publicada para este país.",
       error: "No se pudieron cargar los precios locales. Inténtelo más tarde.",
       noPlans: "No hay planes de suscripción publicados para este país.",
-      noMessages: "No hay precios de mensajería publicados para este país."
+      noMessages: "No hay precios de mensajería publicados para este país.",
+      pendingSms: "Los precios SMS están ocultos hasta validar los costes de operadores y segmentos.",
+      pendingWhatsApp: "Los precios de WhatsApp están pendientes de validar las tarifas de Meta por categoría."
     },
     en: {
       country: "Country and currency", select: "Select country", prices: "Local pricing",
@@ -47,7 +51,9 @@
       package: "Prepaid bundle", unavailable: "No price list has been published for this country yet.",
       error: "Local prices could not be loaded. Please try again later.",
       noPlans: "No subscription plans are published for this country.",
-      noMessages: "No messaging prices are published for this country."
+      noMessages: "No messaging prices are published for this country.",
+      pendingSms: "SMS prices are hidden until carrier costs and segment counts are validated.",
+      pendingWhatsApp: "WhatsApp prices are pending validation of Meta fees by message category."
     }
   }[language];
 
@@ -236,12 +242,28 @@
       "mx-auto mt-6 grid max-w-6xl gap-4 md:grid-cols-2");
     const rates = catalog.channelRates || {};
     let count = 0;
-    for (const [channel, rate] of [["SMS", rates.sms], ["WhatsApp", rates.whatsapp]]) {
-      if (!rate) continue;
-      panel.appendChild(makeCard(channel, money(rate.overageRateBrl, catalog.currency), copy.overage));
+    if (catalog.smsPricingPublishable === true && rates.sms) {
+      panel.appendChild(makeCard("SMS", money(rates.sms.overageRateBrl, catalog.currency), copy.overage));
       count++;
+    } else {
+      const note = document.createElement("p");
+      note.className = "rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-900";
+      note.textContent = copy.pendingSms;
+      panel.appendChild(note);
+    }
+    if (catalog.whatsappPricingPublishable === true && rates.whatsapp) {
+      panel.appendChild(makeCard("WhatsApp", money(rates.whatsapp.overageRateBrl, catalog.currency), copy.overage));
+      count++;
+    } else {
+      const note = document.createElement("p");
+      note.className = "rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-900";
+      note.textContent = copy.pendingWhatsApp;
+      panel.appendChild(note);
     }
     for (const bundle of catalog.channelBundles || []) {
+      const isSms = bundle.channel === "sms";
+      const publishable = isSms ? catalog.smsPricingPublishable === true : catalog.whatsappPricingPublishable === true;
+      if (!publishable) continue;
       panel.appendChild(makeCard(
         bundle.channel + " · " + bundle.packageSize + " / mês",
         money(bundle.priceAmount, bundle.currencyCode),
@@ -249,11 +271,8 @@
       ));
       count++;
     }
-    if (count === 0) {
-      const note = document.createElement("p");
-      note.className = "text-sm text-slate-500";
-      note.textContent = copy.noMessages;
-      panel.appendChild(note);
+    if (count === 0 && !catalog.smsPricingPublishable && !catalog.whatsappPricingPublishable) {
+      panel.setAttribute("data-pricing-pending", "true");
     }
     section.appendChild(panel);
   }
