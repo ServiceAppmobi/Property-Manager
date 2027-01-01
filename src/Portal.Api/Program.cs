@@ -340,6 +340,7 @@ var crmRegistration = new CrmCommunityRegistrationService(portalCrmConnection);
 builder.Services.AddSingleton(NpgsqlDataSource.Create(connectionString));
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<PortalPricingMarginPolicy>();
+builder.Services.AddSingleton<PortalPricingAuditService>();
 builder.Services.AddHttpClient<PortalStripeCatalogService>(client =>
 {
     client.BaseAddress = new Uri("https://api.stripe.com/");
@@ -543,6 +544,43 @@ api.MapPost("/onboarding/communities", async (
             "Nie udało się potwierdzić zakończenia rejestracji. Odśwież panel przed ponownym wysłaniem.",
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
+});
+
+api.MapGet("/pricing/margin-audit", async (
+    HttpContext http,
+    NpgsqlDataSource dataSource,
+    PortalPricingAuditService pricingAudit,
+    CancellationToken ct) =>
+{
+    if (!TryGetIdentityAndTenant(http, out var subject, out var tenantId, out var error))
+        return error!;
+
+    await using var connection = await dataSource.OpenConnectionAsync(ct);
+    await using var transaction = await connection.BeginTransactionAsync(ct);
+    await SetRequestContext(connection, transaction, subject, tenantId, ct);
+
+    var role = await crmMemberships.ResolveRoleAsync(
+        connection, transaction, GetCrmLogin(http) ?? string.Empty, tenantId, ct);
+    if (role != "manager") return Results.Forbid();
+
+    string countryCode;
+    await using (var countryQuery = new NpgsqlCommand(
+        "SELECT country_code FROM portal_tenants WHERE id = @tenant_id",
+        connection, transaction))
+    {
+        countryQuery.Parameters.AddWithValue("tenant_id", tenantId);
+        var value = await countryQuery.ExecuteScalarAsync(ct);
+        countryCode = value?.ToString()?.Trim() ?? "ZZ";
+    }
+    await transaction.CommitAsync(ct);
+
+    if (countryCode == "ZZ")
+        return Results.NotFound(new { message = "The community has no supported billing country." });
+
+    var audit = await pricingAudit.GetLatestSmsAuditAsync(countryCode, ct);
+    return audit is null
+        ? Results.NotFound(new { countryCode, message = "No Twilio SMS cost audit has been imported yet." })
+        : Results.Ok(audit);
 });
 
 api.MapGet("/pricing/catalog", async (
