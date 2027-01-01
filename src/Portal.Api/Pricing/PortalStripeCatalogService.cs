@@ -363,6 +363,9 @@ public sealed class PortalStripeCatalogService(HttpClient http, IConfiguration c
     {
         if (string.IsNullOrWhiteSpace(_secretKey))
             throw new InvalidOperationException("Stripe secret key is not configured for the Portal API.");
+        if (!_secretKey.StartsWith("sk_live_", StringComparison.Ordinal) &&
+            !_secretKey.StartsWith("rk_live_", StringComparison.Ordinal))
+            throw new InvalidOperationException("The Portal pricing reader requires a live-mode Hexagon DSD Stripe key.");
         if (_accountVerified) return;
         await _accountGate.WaitAsync(cancellationToken);
         try
